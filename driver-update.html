@@ -120,7 +120,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, doc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, doc, onSnapshot, updateDoc, increment, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyABtMzUk8hZ0fJgPG3Osz2lQ64RkmBS3kw",
@@ -171,7 +171,6 @@
     function render(b) {
       current = b;
 
-      // Auto-fill Driver Info from the booking
       if (b.driverName) {
         document.getElementById('assignedDriverName').textContent = b.driverName;
         document.getElementById('assignedPlate').textContent = b.vehiclePlate || 'No Plate';
@@ -205,7 +204,6 @@
       else if (status === 'Pending Payment') pill.classList.add('bg-red-500/20','text-red-400','border-red-500/30');
       else pill.classList.add('bg-orange-500/20','text-orange-400','border-orange-500/30');
 
-      // Enable the correct button based on status
       BTN_ORDER.forEach(id => document.getElementById(id).disabled = true);
       const idx = FLOW.indexOf(status);
       if (idx >= 0 && idx < FLOW.length - 1) {
@@ -228,7 +226,6 @@
       });
     }
 
-    // Status updates (Name is no longer required from the driver)
     async function advanceTo(targetStatus) {
       const patch = { status: targetStatus, updatedAt: new Date() };
       
@@ -239,9 +236,20 @@
       try {
         await updateDoc(bookingRef, patch);
         
-        // If the trip is completed, free up the driver to be dispatched again
+        // If the trip is completed, free up the driver and add funds to their wallet
         if (targetStatus === 'Completed' && current.driverId) {
-          await updateDoc(doc(db, 'drivers', current.driverId), { status: 'online' });
+          // 1. Extract the fare amount (e.g., "R 448.00" -> 448)
+          let fareAmount = 0;
+          if (current.estimatedFare) {
+             fareAmount = parseFloat(current.estimatedFare.replace(/[^0-9.]/g, '')) || 0;
+          }
+
+          // 2. Free up the driver and update their wallet
+          await updateDoc(doc(db, 'drivers', current.driverId), {
+            status: 'online',
+            walletBalance: increment(fareAmount), // Add fare to wallet
+            totalTrips: increment(1)              // Increment trip count
+          });
         }
 
         showToast('Updated → ' + targetStatus);
