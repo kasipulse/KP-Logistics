@@ -10,6 +10,27 @@
 </head>
 <body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen pb-20">
 
+  <!-- LOGIN MODAL (Hidden by default) -->
+  <div id="loginModal" class="fixed inset-0 bg-slate-900/90 backdrop-blur-sm z-[100] flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl p-6 w-full max-w-sm space-y-4 shadow-2xl">
+      <div class="text-center">
+        <div class="w-12 h-12 bg-orange-600 rounded-xl flex items-center justify-center font-black text-white mx-auto mb-3 text-xl">KP</div>
+        <h2 class="text-xl font-black text-slate-900">Welcome Back</h2>
+        <p class="text-xs text-slate-500 mt-1">Enter your phone number and PIN to log in.</p>
+      </div>
+      <div class="space-y-3">
+        <input type="tel" id="loginPhone" placeholder="Phone (e.g. 0821234567)" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none font-bold text-sm">
+        <input type="password" id="loginPin" placeholder="4-Digit PIN" maxlength="4" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none font-bold text-sm text-center tracking-widest">
+        <button id="loginBtn" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3.5 rounded-xl transition shadow-lg shadow-orange-600/30">
+          Log In
+        </button>
+      </div>
+      <div class="text-center pt-2">
+        <a href="drivers.html" class="text-xs text-slate-500 font-bold hover:text-orange-500">New driver? Register here</a>
+      </div>
+    </div>
+  </div>
+
   <!-- Header -->
   <header class="bg-slate-900 text-white px-5 pt-8 pb-16 rounded-b-3xl shadow-lg relative overflow-hidden">
     <div class="absolute inset-0 opacity-10" style="background-image: radial-gradient(circle at 2px 2px, white 1px, transparent 0); background-size: 24px 24px;"></div>
@@ -59,7 +80,7 @@
       </div>
     </div>
 
-    <!-- Next Payout (Dynamic) -->
+    <!-- Next Payout -->
     <div class="bg-slate-900 text-white rounded-3xl p-5 shadow-lg flex items-center justify-between">
       <div>
         <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Next Payout</p>
@@ -160,7 +181,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, doc, setDoc, onSnapshot, collection, query, where } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, query, where } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
 
     const firebaseConfig = {
@@ -175,85 +196,142 @@
     const db = getFirestore(app);
     const storage = getStorage(app);
 
-    const driverId = localStorage.getItem('kp_driver_id');
+    let driverId = localStorage.getItem('kp_driver_id');
     let isOnline = false;
     let driverData = {};
+    let profileUnsubscribe = null;
+    let tripsUnsubscribe = null;
 
+    const loginModal = document.getElementById('loginModal');
     const toggleBtn = document.getElementById('toggleOnlineBtn');
     const statusIndicator = document.getElementById('statusIndicator');
     const activeTripAlert = document.getElementById('activeTripAlert');
 
-    if (!driverId) {
-        alert("No driver session found. Please register.");
-        window.location.href = "drivers.html";
+    // --- 1. LOGIN LOGIC ---
+    function showLogin() {
+        loginModal.classList.remove('hidden');
     }
 
-    // Real-time listener for Driver Data
-    onSnapshot(doc(db, 'drivers', driverId), (snap) => {
-        if (snap.exists()) {
-            driverData = snap.data();
+    document.getElementById('loginBtn').addEventListener('click', async () => {
+        const phoneInput = document.getElementById('loginPhone').value.trim();
+        const pin = document.getElementById('loginPin').value.trim();
+
+        if (!phoneInput || !pin) {
+            alert("Please enter both phone number and PIN.");
+            return;
+        }
+
+        let cleanPhone = phoneInput.replace(/\s+/g, '').replace('+', '');
+        if (cleanPhone.startsWith('0')) cleanPhone = '27' + cleanPhone.slice(1);
+
+        try {
+            const docSnap = await getDoc(doc(db, 'drivers', cleanPhone));
             
-            // Header
-            document.getElementById('headerDriverName').textContent = driverData.name || "Driver";
-            document.getElementById('headerRating').textContent = (driverData.rating || 5.0).toFixed(2);
-            
-            // Wallet & Payout
-            const balance = driverData.walletBalance || 0;
-            document.getElementById('walletBalance').textContent = `R ${balance.toFixed(2)}`;
-            
-            if (driverData.bankVerified && driverData.licenseVerified) {
-                document.getElementById('payoutDate').textContent = "Friday, 28 Nov"; // Calculate next Friday dynamically later
-                document.getElementById('payoutBank').textContent = `${driverData.bankName || 'Bank'} (****${driverData.bankAccount?.slice(-4) || '')}`;
-                document.getElementById('payoutAmount').textContent = `R ${balance.toFixed(2)}`;
-                document.getElementById('verificationStatusText').textContent = "Fully Verified";
-                document.getElementById('verificationStatusText').className = "text-[10px] text-emerald-500 font-bold";
+            if (docSnap.exists() && docSnap.data().pin === pin) {
+                localStorage.setItem('kp_driver_id', cleanPhone);
+                loginModal.classList.add('hidden');
+                driverId = cleanPhone;
+                startApp(); // Load data
             } else {
-                document.getElementById('payoutDate').textContent = "Pending Verification";
-                document.getElementById('payoutAmount').textContent = "R 0.00";
-                document.getElementById('payoutBank').textContent = "No Bank Linked";
+                alert("Invalid phone number or PIN.");
             }
-
-            // Vehicle
-            const vType = driverData.vehicleType || "bakkie";
-            const displayType = vType === 'bakkie' ? 'Light Bakkie (1-Ton)' : 
-                                vType === 'closedbakkie' ? 'Canopy Bakkie' : 
-                                vType === 'panelvan' ? 'Panel Van' : 
-                                vType === 'medtruck' ? 'Medium Truck (4-Ton)' : 
-                                vType === '8ton' ? '8-Ton Truck' : 'Vehicle';
-            document.getElementById('vehicleTypeDisplay').textContent = displayType;
-            document.getElementById('vehicleModelDisplay').textContent = driverData.vehicleModel || "Model not specified";
-            document.getElementById('plateDisplay').textContent = driverData.plate || "PLATE";
-
-            // Document Checklist Visuals
-            if (driverData.saIdVerified) document.getElementById('icon-id').className = 'fa-solid fa-circle-check text-emerald-500';
-            if (driverData.licenseVerified) document.getElementById('icon-license').className = 'fa-solid fa-circle-check text-emerald-500';
-            if (driverData.bankVerified) document.getElementById('icon-bank').className = 'fa-solid fa-circle-check text-emerald-500';
-
-            // Status
-            isOnline = driverData.status === 'online';
-            updateUI();
+        } catch (e) {
+            console.error(e);
+            alert("Login failed. Check your connection.");
         }
     });
 
-    // Active Trips Listener
-    const q = query(collection(db, "bookings"), where("driverId", "==", driverId), where("status", "in", ["Assigned", "En Route", "Arrived"]));
-    onSnapshot(q, (snapshot) => {
-        if (!snapshot.empty) {
-            activeTripAlert.classList.remove('hidden');
-            activeTripAlert.onclick = () => window.location.href = `driver-update.html?ref=${snapshot.docs[0].id}`;
-        } else {
-            activeTripAlert.classList.add('hidden');
+    // --- 2. APP STARTUP ---
+    function startApp() {
+        if (!driverId) {
+            showLogin();
+            return;
         }
-    });
 
-    // Toggle Online
+        // Detach old listeners if restarting
+        if (profileUnsubscribe) profileUnsubscribe();
+        if (tripsUnsubscribe) tripsUnsubscribe();
+
+        // Listener: Driver Profile Data
+        profileUnsubscribe = onSnapshot(doc(db, 'drivers', driverId), (snap) => {
+            if (snap.exists()) {
+                driverData = snap.data();
+                
+                // Header
+                document.getElementById('headerDriverName').textContent = driverData.name || "Driver";
+                document.getElementById('headerRating').textContent = (driverData.rating || 5.0).toFixed(2);
+                
+                // Avatar
+                const nameParts = (driverData.name || "Driver").split(' ');
+                const initials = nameParts.length > 1 ? nameParts[0][0] + nameParts[1][0] : nameParts[0][0];
+                document.getElementById('profilePic').src = `https://ui-avatars.com/api/?name=${initials}&background=f97316&color=fff&size=128`;
+
+                // Wallet & Payout
+                const balance = driverData.walletBalance || 0;
+                document.getElementById('walletBalance').textContent = `R ${balance.toFixed(2)}`;
+                
+                if (driverData.bankVerified && driverData.licenseVerified) {
+                    document.getElementById('payoutDate').textContent = "Friday, 28 Nov"; 
+                    document.getElementById('payoutBank').textContent = `${driverData.bankName || 'Bank'} (****${driverData.bankAccount?.slice(-4) || '')}`;
+                    document.getElementById('payoutAmount').textContent = `R ${balance.toFixed(2)}`;
+                    document.getElementById('verificationStatusText').textContent = "Fully Verified";
+                    document.getElementById('verificationStatusText').className = "text-[10px] text-emerald-500 font-bold";
+                } else {
+                    document.getElementById('payoutDate').textContent = "Pending Verification";
+                    document.getElementById('payoutAmount').textContent = "R 0.00";
+                    document.getElementById('payoutBank').textContent = "No Bank Linked";
+                    document.getElementById('verificationStatusText').textContent = "Action Required";
+                    document.getElementById('verificationStatusText').className = "text-[10px] text-red-500 font-bold";
+                }
+
+                // Vehicle
+                const vType = driverData.vehicleType || "bakkie";
+                const displayType = vType === 'bakkie' ? 'Light Bakkie (1-Ton)' : 
+                                    vType === 'closedbakkie' ? 'Canopy Bakkie' : 
+                                    vType === 'panelvan' ? 'Panel Van' : 
+                                    vType === 'medtruck' ? 'Medium Truck (4-Ton)' : 
+                                    vType === '8ton' ? '8-Ton Truck' : 'Vehicle';
+                document.getElementById('vehicleTypeDisplay').textContent = displayType;
+                document.getElementById('vehicleModelDisplay').textContent = driverData.vehicleModel || "Model not specified";
+                document.getElementById('plateDisplay').textContent = driverData.plate || "PLATE";
+
+                // Document Checklist Visuals
+                if (driverData.saIdVerified) document.getElementById('icon-id').className = 'fa-solid fa-circle-check text-emerald-500';
+                if (driverData.licenseVerified) document.getElementById('icon-license').className = 'fa-solid fa-circle-check text-emerald-500';
+                if (driverData.bankVerified) document.getElementById('icon-bank').className = 'fa-solid fa-circle-check text-emerald-500';
+
+                // Status
+                isOnline = driverData.status === 'online';
+                updateUI();
+            } else {
+                // Doc deleted
+                localStorage.removeItem('kp_driver_id');
+                driverId = null;
+                showLogin();
+            }
+        });
+
+        // Listener: Active Trips
+        const q = query(collection(db, "bookings"), where("driverId", "==", driverId), where("status", "in", ["Assigned", "En Route", "Arrived"]));
+        tripsUnsubscribe = onSnapshot(q, (snapshot) => {
+            if (!snapshot.empty) {
+                activeTripAlert.classList.remove('hidden');
+                activeTripAlert.onclick = () => window.location.href = `driver-update.html?ref=${snapshot.docs[0].id}`;
+            } else {
+                activeTripAlert.classList.add('hidden');
+            }
+        });
+    }
+
+    // --- 3. TOGGLE ONLINE LOGIC ---
     toggleBtn.addEventListener('click', async () => {
+        if (!driverId) return showLogin();
+
         if (isOnline) {
             isOnline = false;
             await setDoc(doc(db, 'drivers', driverId), { status: 'offline' }, { merge: true });
             updateUI();
         } else {
-            // Block them from going online if they aren't verified
             if (!driverData.licenseVerified || !driverData.bankVerified) {
                 alert("You must complete your document verifications before going online.");
                 return;
@@ -292,8 +370,10 @@
         }
     }
 
-    // Document Upload Function
+    // --- 4. UPLOAD DOCUMENT LOGIC ---
     window.uploadDocument = async function(type) {
+        if (!driverId) return showLogin();
+
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = 'image/*,.pdf';
@@ -305,24 +385,35 @@
             const storageRef = ref(storage, `drivers/${driverId}/${type}_${Date.now()}`);
             
             try {
-                alert(`Uploading ${type}... Please wait.`);
+                // Show loading state on button
+                const btn = event.target;
+                const oldText = btn.innerText;
+                btn.innerText = "Uploading...";
+                btn.disabled = true;
+
                 await uploadBytes(storageRef, file);
                 const downloadUrl = await getDownloadURL(storageRef);
 
-                // Update Firestore with the URL (Admin will review and flip the 'Verified' flag)
                 const updateData = {};
                 updateData[`${type}Url`] = downloadUrl;
                 updateData[`${type}Submitted`] = true;
                 
                 await setDoc(doc(db, 'drivers', driverId), updateData, { merge: true });
+                
+                btn.innerText = "Submitted";
                 alert(`${type} uploaded successfully! Awaiting admin approval.`);
             } catch (err) {
                 console.error(err);
                 alert("Upload failed. Please try again.");
+                event.target.innerText = "Upload";
+                event.target.disabled = false;
             }
         };
         input.click();
     };
+
+    // --- START APP ON LOAD ---
+    startApp();
   </script>
 </body>
 </html>
