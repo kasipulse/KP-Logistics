@@ -6,9 +6,7 @@
   <title>Driver Dashboard | KP Logistics</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <style>
-    ::-webkit-scrollbar { display: none; }
-  </style>
+  <style>::-webkit-scrollbar { display: none; }</style>
 </head>
 <body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen pb-20">
 
@@ -40,7 +38,7 @@
 
   <main class="max-w-md mx-auto px-4 -mt-8 relative z-20 space-y-4">
 
-    <!-- Active Trip Alert (Hidden by default) -->
+    <!-- Active Trip Alert -->
     <div id="activeTripAlert" class="hidden bg-orange-500 text-white p-4 rounded-2xl shadow-lg flex justify-between items-center cursor-pointer transform transition hover:scale-[1.02]">
       <div>
         <p class="text-[10px] font-bold uppercase tracking-wider text-orange-200">Active Trip</p>
@@ -49,7 +47,7 @@
       <i class="fa-solid fa-arrow-right text-xl"></i>
     </div>
 
-    <!-- Earnings Card (Now Dynamic) -->
+    <!-- Earnings Card -->
     <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/60 flex items-center justify-between">
       <div>
         <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Wallet Balance</p>
@@ -61,19 +59,19 @@
       </div>
     </div>
 
-    <!-- Next Payout (Static for now until payout logic is built) -->
+    <!-- Next Payout (Dynamic) -->
     <div class="bg-slate-900 text-white rounded-3xl p-5 shadow-lg flex items-center justify-between">
       <div>
         <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Next Payout</p>
-        <p class="text-xl font-black text-white mt-0.5">Friday, 28 Nov</p>
+        <p id="payoutDate" class="text-xl font-black text-white mt-0.5">Pending Verification</p>
       </div>
       <div class="text-right">
-        <p class="text-sm font-bold text-orange-400">R 0.00</p>
-        <p class="text-[10px] text-slate-400">To Capitec Bank</p>
+        <p class="text-sm font-bold text-orange-400" id="payoutAmount">R 0.00</p>
+        <p class="text-[10px] text-slate-400" id="payoutBank">No Bank Linked</p>
       </div>
     </div>
 
-    <!-- Profile & Vehicle Details (Now Dynamic) -->
+    <!-- Profile & Verification Details -->
     <details class="bg-white rounded-3xl shadow-sm border border-slate-200/60 overflow-hidden group">
       <summary class="p-5 flex items-center justify-between cursor-pointer list-none">
         <div class="flex items-center space-x-3">
@@ -81,32 +79,54 @@
             <i class="fa-solid fa-user-gear"></i>
           </div>
           <div>
-            <p class="text-sm font-bold text-slate-900">My Profile & Vehicle</p>
-            <p class="text-[10px] text-slate-500">Update details and verification</p>
+            <p class="text-sm font-bold text-slate-900">Profile & Verifications</p>
+            <p id="verificationStatusText" class="text-[10px] text-red-500 font-bold">Action Required</p>
           </div>
         </div>
         <i class="fa-solid fa-chevron-down text-slate-400 group-open:rotate-180 transition-transform"></i>
       </summary>
+      
       <div class="p-5 pt-0 border-t border-slate-100 space-y-4">
-        <div class="flex items-center space-x-2 bg-emerald-50 text-emerald-700 px-3 py-2 rounded-xl text-xs font-bold mt-4">
-          <i class="fa-solid fa-shield-check"></i>
-          <span>Fully Verified Driver</span>
+        <!-- Verification Checklist -->
+        <div class="space-y-2 mt-4">
+          <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Document Checklist</p>
+          
+          <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="flex items-center space-x-2">
+              <i id="icon-id" class="fa-solid fa-circle-xmark text-red-400"></i>
+              <span class="text-xs font-bold text-slate-700">SA ID Copy</span>
+            </div>
+            <button class="text-[10px] font-bold text-orange-600 uppercase" onclick="uploadDocument('id')">Upload</button>
+          </div>
+
+          <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="flex items-center space-x-2">
+              <i id="icon-license" class="fa-solid fa-circle-xmark text-red-400"></i>
+              <span class="text-xs font-bold text-slate-700">Driver's License & PrDP</span>
+            </div>
+            <button class="text-[10px] font-bold text-orange-600 uppercase" onclick="uploadDocument('license')">Upload</button>
+          </div>
+
+          <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="flex items-center space-x-2">
+              <i id="icon-bank" class="fa-solid fa-circle-xmark text-red-400"></i>
+              <span class="text-xs font-bold text-slate-700">Bank Confirmation Letter</span>
+            </div>
+            <button class="text-[10px] font-bold text-orange-600 uppercase" onclick="uploadDocument('bank')">Upload</button>
+          </div>
         </div>
-        
-        <div class="space-y-2">
+
+        <!-- Vehicle Info -->
+        <div class="space-y-2 pt-2">
           <label class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Vehicle Details</label>
           <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
             <div>
               <p id="vehicleTypeDisplay" class="text-sm font-bold text-slate-900">Loading...</p>
               <p id="vehicleModelDisplay" class="text-xs text-slate-500">Loading...</p>
             </div>
-            <span class="bg-slate-900 text-white text-xs font-bold px-2 py-1 rounded">PLATE</span>
+            <span class="bg-slate-900 text-white text-xs font-bold px-2 py-1 rounded" id="plateDisplay">PLATE</span>
           </div>
         </div>
-        
-        <button class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-xs uppercase tracking-wider transition">
-          Edit Profile Details
-        </button>
       </div>
     </details>
 
@@ -123,28 +143,25 @@
       </div>
       <i class="fa-brands fa-whatsapp text-emerald-500 text-xl"></i>
     </a>
-
   </main>
 
   <!-- Bottom Nav -->
   <nav class="fixed bottom-0 w-full bg-white border-t border-slate-200 py-2 pb-safe flex justify-around items-center z-50">
     <a href="driver-portal.html" class="flex flex-col items-center p-2 text-orange-500">
-      <i class="fa-solid fa-house text-lg"></i>
-      <span class="text-[9px] font-bold mt-1 uppercase">Home</span>
+      <i class="fa-solid fa-house text-lg"></i><span class="text-[9px] font-bold mt-1 uppercase">Home</span>
     </a>
     <a href="#" class="flex flex-col items-center p-2 text-slate-400 hover:text-slate-600">
-      <i class="fa-solid fa-clock-rotate-left text-lg"></i>
-      <span class="text-[9px] font-bold mt-1 uppercase">History</span>
+      <i class="fa-solid fa-clock-rotate-left text-lg"></i><span class="text-[9px] font-bold mt-1 uppercase">History</span>
     </a>
     <a href="#" class="flex flex-col items-center p-2 text-slate-400 hover:text-slate-600">
-      <i class="fa-solid fa-wallet text-lg"></i>
-      <span class="text-[9px] font-bold mt-1 uppercase">Earnings</span>
+      <i class="fa-solid fa-wallet text-lg"></i><span class="text-[9px] font-bold mt-1 uppercase">Earnings</span>
     </a>
   </nav>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, doc, setDoc, getDoc, onSnapshot, collection, query, where } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, doc, setDoc, onSnapshot, collection, query, where } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyABtMzUk8hZ0fJgPG3Osz2lQ64RkmBS3kw",
@@ -156,6 +173,7 @@
     };
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
+    const storage = getStorage(app);
 
     const driverId = localStorage.getItem('kp_driver_id');
     let isOnline = false;
@@ -166,50 +184,58 @@
     const activeTripAlert = document.getElementById('activeTripAlert');
 
     if (!driverId) {
-        alert("No driver session found. Please register or log in.");
+        alert("No driver session found. Please register.");
         window.location.href = "drivers.html";
     }
 
-    // 1. Listen to real-time updates for the Driver Document
+    // Real-time listener for Driver Data
     onSnapshot(doc(db, 'drivers', driverId), (snap) => {
         if (snap.exists()) {
             driverData = snap.data();
             
-            // Update Header
+            // Header
             document.getElementById('headerDriverName').textContent = driverData.name || "Driver";
             document.getElementById('headerRating').textContent = (driverData.rating || 5.0).toFixed(2);
             
-            // Update Avatar
-            const nameParts = (driverData.name || "Driver").split(' ');
-            const initials = nameParts.length > 1 ? nameParts[0][0] + nameParts[1][0] : nameParts[0][0];
-            document.getElementById('profilePic').src = `https://ui-avatars.com/api/?name=${initials}&background=f97316&color=fff&size=128`;
-
-            // Update Wallet
+            // Wallet & Payout
             const balance = driverData.walletBalance || 0;
             document.getElementById('walletBalance').textContent = `R ${balance.toFixed(2)}`;
+            
+            if (driverData.bankVerified && driverData.licenseVerified) {
+                document.getElementById('payoutDate').textContent = "Friday, 28 Nov"; // Calculate next Friday dynamically later
+                document.getElementById('payoutBank').textContent = `${driverData.bankName || 'Bank'} (****${driverData.bankAccount?.slice(-4) || '')}`;
+                document.getElementById('payoutAmount').textContent = `R ${balance.toFixed(2)}`;
+                document.getElementById('verificationStatusText').textContent = "Fully Verified";
+                document.getElementById('verificationStatusText').className = "text-[10px] text-emerald-500 font-bold";
+            } else {
+                document.getElementById('payoutDate').textContent = "Pending Verification";
+                document.getElementById('payoutAmount').textContent = "R 0.00";
+                document.getElementById('payoutBank').textContent = "No Bank Linked";
+            }
 
-            // Update Vehicle Display
+            // Vehicle
             const vType = driverData.vehicleType || "bakkie";
             const displayType = vType === 'bakkie' ? 'Light Bakkie (1-Ton)' : 
                                 vType === 'closedbakkie' ? 'Canopy Bakkie' : 
                                 vType === 'panelvan' ? 'Panel Van' : 
                                 vType === 'medtruck' ? 'Medium Truck (4-Ton)' : 
                                 vType === '8ton' ? '8-Ton Truck' : 'Vehicle';
-            
             document.getElementById('vehicleTypeDisplay').textContent = displayType;
             document.getElementById('vehicleModelDisplay').textContent = driverData.vehicleModel || "Model not specified";
+            document.getElementById('plateDisplay').textContent = driverData.plate || "PLATE";
 
-            // Update Online Status
-            if (driverData.status === 'online') {
-                isOnline = true;
-            } else {
-                isOnline = false;
-            }
+            // Document Checklist Visuals
+            if (driverData.saIdVerified) document.getElementById('icon-id').className = 'fa-solid fa-circle-check text-emerald-500';
+            if (driverData.licenseVerified) document.getElementById('icon-license').className = 'fa-solid fa-circle-check text-emerald-500';
+            if (driverData.bankVerified) document.getElementById('icon-bank').className = 'fa-solid fa-circle-check text-emerald-500';
+
+            // Status
+            isOnline = driverData.status === 'online';
             updateUI();
         }
     });
 
-    // 2. Listen for Active Trips
+    // Active Trips Listener
     const q = query(collection(db, "bookings"), where("driverId", "==", driverId), where("status", "in", ["Assigned", "En Route", "Arrived"]));
     onSnapshot(q, (snapshot) => {
         if (!snapshot.empty) {
@@ -220,13 +246,19 @@
         }
     });
 
-    // 3. Toggle Online Status
+    // Toggle Online
     toggleBtn.addEventListener('click', async () => {
         if (isOnline) {
             isOnline = false;
             await setDoc(doc(db, 'drivers', driverId), { status: 'offline' }, { merge: true });
             updateUI();
         } else {
+            // Block them from going online if they aren't verified
+            if (!driverData.licenseVerified || !driverData.bankVerified) {
+                alert("You must complete your document verifications before going online.");
+                return;
+            }
+
             toggleBtn.textContent = 'Locating...';
             toggleBtn.disabled = true;
             
@@ -238,7 +270,6 @@
                     lng: position.coords.longitude,
                     lastPing: new Date()
                 }, { merge: true });
-
                 toggleBtn.disabled = false;
                 updateUI();
             }, (error) => {
@@ -260,6 +291,38 @@
             statusIndicator.className = 'absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-slate-900 bg-slate-500';
         }
     }
+
+    // Document Upload Function
+    window.uploadDocument = async function(type) {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*,.pdf';
+        
+        input.onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const storageRef = ref(storage, `drivers/${driverId}/${type}_${Date.now()}`);
+            
+            try {
+                alert(`Uploading ${type}... Please wait.`);
+                await uploadBytes(storageRef, file);
+                const downloadUrl = await getDownloadURL(storageRef);
+
+                // Update Firestore with the URL (Admin will review and flip the 'Verified' flag)
+                const updateData = {};
+                updateData[`${type}Url`] = downloadUrl;
+                updateData[`${type}Submitted`] = true;
+                
+                await setDoc(doc(db, 'drivers', driverId), updateData, { merge: true });
+                alert(`${type} uploaded successfully! Awaiting admin approval.`);
+            } catch (err) {
+                console.error(err);
+                alert("Upload failed. Please try again.");
+            }
+        };
+        input.click();
+    };
   </script>
 </body>
 </html>
