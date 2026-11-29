@@ -232,7 +232,7 @@
                     return;
                 }
 
-                // ✅ ALL CLEAR: Save the Driver
+                // ✅ ALL CLEAR: Save the Driver (with wallet & rating initialized)
                 await setDoc(doc(db, "drivers", driverId), {
                     name: driverName,
                     email: document.getElementById('driverEmail').value,
@@ -244,7 +244,12 @@
                     fuelType: document.getElementById('fuelType').value,
                     zone: document.getElementById('driverZone').value,
                     voucherCode: document.getElementById('voucherCode').value.trim() || "None Provided",
+                    
+                    // --- Initialized Stats ---
                     status: "offline",
+                    walletBalance: 0,        // <-- New drivers start with R0
+                    rating: 5.0,             // <-- New drivers start with a 5-star rating
+                    totalTrips: 0,           // <-- Track completed trips
                     createdAt: new Date()
                 }, { merge: true });
                 
