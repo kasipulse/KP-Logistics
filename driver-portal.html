@@ -19,15 +19,15 @@
     <div class="relative z-10 flex justify-between items-start">
       <div class="flex items-center space-x-3">
         <div class="relative">
-          <img src="https://ui-avatars.com/api/?name=Mpho+M&background=f97316&color=fff&size=128" alt="Profile" class="w-14 h-14 rounded-full border-2 border-orange-500 object-cover">
+          <img src="https://ui-avatars.com/api/?name=Driver&background=f97316&color=fff&size=128" alt="Profile" class="w-14 h-14 rounded-full border-2 border-orange-500 object-cover" id="profilePic">
           <div class="absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-slate-900 bg-slate-500" id="statusIndicator"></div>
         </div>
         <div>
           <p class="text-xs text-slate-400 font-semibold uppercase tracking-wider">Welcome back,</p>
-          <h1 id="headerDriverName" class="text-xl font-bold tracking-tight">Mpho M.</h1>
+          <h1 id="headerDriverName" class="text-xl font-bold tracking-tight">Loading...</h1>
           <div class="flex items-center text-orange-400 text-xs mt-0.5">
             <i class="fa-solid fa-star mr-1 text-[10px]"></i>
-            <span class="font-bold">4.92</span>
+            <span class="font-bold" id="headerRating">0.0</span>
           </div>
         </div>
       </div>
@@ -49,31 +49,31 @@
       <i class="fa-solid fa-arrow-right text-xl"></i>
     </div>
 
-    <!-- Earnings Card -->
+    <!-- Earnings Card (Now Dynamic) -->
     <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/60 flex items-center justify-between">
       <div>
         <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Wallet Balance</p>
-        <p class="text-3xl font-black text-slate-900 mt-1">R 2 450.00</p>
-        <p class="text-xs text-emerald-500 font-semibold mt-1"><i class="fa-solid fa-arrow-trend-up mr-1"></i> R450 earned today</p>
+        <p id="walletBalance" class="text-3xl font-black text-slate-900 mt-1">R 0.00</p>
+        <p id="todayEarnings" class="text-xs text-emerald-500 font-semibold mt-1"><i class="fa-solid fa-arrow-trend-up mr-1"></i> R0 earned today</p>
       </div>
       <div class="w-12 h-12 bg-slate-50 rounded-xl flex items-center justify-center text-slate-400">
         <i class="fa-solid fa-wallet text-xl"></i>
       </div>
     </div>
 
-    <!-- Next Payout -->
+    <!-- Next Payout (Static for now until payout logic is built) -->
     <div class="bg-slate-900 text-white rounded-3xl p-5 shadow-lg flex items-center justify-between">
       <div>
         <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Next Payout</p>
         <p class="text-xl font-black text-white mt-0.5">Friday, 28 Nov</p>
       </div>
       <div class="text-right">
-        <p class="text-sm font-bold text-orange-400">R 1 800.00</p>
+        <p class="text-sm font-bold text-orange-400">R 0.00</p>
         <p class="text-[10px] text-slate-400">To Capitec Bank</p>
       </div>
     </div>
 
-    <!-- Profile & Vehicle Details -->
+    <!-- Profile & Vehicle Details (Now Dynamic) -->
     <details class="bg-white rounded-3xl shadow-sm border border-slate-200/60 overflow-hidden group">
       <summary class="p-5 flex items-center justify-between cursor-pointer list-none">
         <div class="flex items-center space-x-3">
@@ -97,10 +97,10 @@
           <label class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Vehicle Details</label>
           <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
             <div>
-              <p class="text-sm font-bold text-slate-900">Light Bakkie (1-Ton)</p>
-              <p class="text-xs text-slate-500">Toyota Hilux - White</p>
+              <p id="vehicleTypeDisplay" class="text-sm font-bold text-slate-900">Loading...</p>
+              <p id="vehicleModelDisplay" class="text-xs text-slate-500">Loading...</p>
             </div>
-            <span class="bg-slate-900 text-white text-xs font-bold px-2 py-1 rounded">JHB 123 GP</span>
+            <span class="bg-slate-900 text-white text-xs font-bold px-2 py-1 rounded">PLATE</span>
           </div>
         </div>
         
@@ -144,7 +144,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, doc, setDoc, getDoc, collection, query, where, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, doc, setDoc, getDoc, onSnapshot, collection, query, where } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyABtMzUk8hZ0fJgPG3Osz2lQ64RkmBS3kw",
@@ -157,92 +157,108 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
 
-    const driverId = localStorage.getItem('kp_driver_id') || "27658177124";
+    const driverId = localStorage.getItem('kp_driver_id');
     let isOnline = false;
+    let driverData = {};
 
     const toggleBtn = document.getElementById('toggleOnlineBtn');
     const statusIndicator = document.getElementById('statusIndicator');
     const activeTripAlert = document.getElementById('activeTripAlert');
 
-    // Check for active trips & Load Driver Profile
-    if (driverId) {
-      // 1. Load Profile Data (if exists)
-      getDoc(doc(db, 'drivers', driverId)).then(snap => {
-        if (snap.exists()) {
-          const data = snap.data();
-          document.getElementById('headerDriverName').textContent = data.name || "Mpho M.";
-          if (data.status === 'online') {
-            isOnline = true;
-            updateUI();
-          }
-        }
-      });
-
-      // 2. Listen for Active Trips
-      const q = query(collection(db, "bookings"), where("driverId", "==", driverId), where("status", "in", ["Assigned", "En Route", "Arrived"]));
-      onSnapshot(q, (snapshot) => {
-        if (!snapshot.empty) {
-          const trip = snapshot.docs[0].data();
-          activeTripAlert.classList.remove('hidden');
-          activeTripAlert.onclick = () => window.location.href = `driver-update.html?ref=${snapshot.docs[0].id}`;
-        } else {
-          activeTripAlert.classList.add('hidden');
-        }
-      });
+    if (!driverId) {
+        alert("No driver session found. Please register or log in.");
+        window.location.href = "drivers.html";
     }
 
-    // Toggle Online Status
+    // 1. Listen to real-time updates for the Driver Document
+    onSnapshot(doc(db, 'drivers', driverId), (snap) => {
+        if (snap.exists()) {
+            driverData = snap.data();
+            
+            // Update Header
+            document.getElementById('headerDriverName').textContent = driverData.name || "Driver";
+            document.getElementById('headerRating').textContent = (driverData.rating || 5.0).toFixed(2);
+            
+            // Update Avatar
+            const nameParts = (driverData.name || "Driver").split(' ');
+            const initials = nameParts.length > 1 ? nameParts[0][0] + nameParts[1][0] : nameParts[0][0];
+            document.getElementById('profilePic').src = `https://ui-avatars.com/api/?name=${initials}&background=f97316&color=fff&size=128`;
+
+            // Update Wallet
+            const balance = driverData.walletBalance || 0;
+            document.getElementById('walletBalance').textContent = `R ${balance.toFixed(2)}`;
+
+            // Update Vehicle Display
+            const vType = driverData.vehicleType || "bakkie";
+            const displayType = vType === 'bakkie' ? 'Light Bakkie (1-Ton)' : 
+                                vType === 'closedbakkie' ? 'Canopy Bakkie' : 
+                                vType === 'panelvan' ? 'Panel Van' : 
+                                vType === 'medtruck' ? 'Medium Truck (4-Ton)' : 
+                                vType === '8ton' ? '8-Ton Truck' : 'Vehicle';
+            
+            document.getElementById('vehicleTypeDisplay').textContent = displayType;
+            document.getElementById('vehicleModelDisplay').textContent = driverData.vehicleModel || "Model not specified";
+
+            // Update Online Status
+            if (driverData.status === 'online') {
+                isOnline = true;
+            } else {
+                isOnline = false;
+            }
+            updateUI();
+        }
+    });
+
+    // 2. Listen for Active Trips
+    const q = query(collection(db, "bookings"), where("driverId", "==", driverId), where("status", "in", ["Assigned", "En Route", "Arrived"]));
+    onSnapshot(q, (snapshot) => {
+        if (!snapshot.empty) {
+            activeTripAlert.classList.remove('hidden');
+            activeTripAlert.onclick = () => window.location.href = `driver-update.html?ref=${snapshot.docs[0].id}`;
+        } else {
+            activeTripAlert.classList.add('hidden');
+        }
+    });
+
+    // 3. Toggle Online Status
     toggleBtn.addEventListener('click', async () => {
-      if (!driverId) {
-        alert("Please set up your profile first.");
-        return;
-      }
+        if (isOnline) {
+            isOnline = false;
+            await setDoc(doc(db, 'drivers', driverId), { status: 'offline' }, { merge: true });
+            updateUI();
+        } else {
+            toggleBtn.textContent = 'Locating...';
+            toggleBtn.disabled = true;
+            
+            navigator.geolocation.getCurrentPosition(async (position) => {
+                isOnline = true;
+                await setDoc(doc(db, 'drivers', driverId), {
+                    status: 'online',
+                    lat: position.coords.latitude,
+                    lng: position.coords.longitude,
+                    lastPing: new Date()
+                }, { merge: true });
 
-      if (isOnline) {
-        isOnline = false;
-        // Use setDoc with merge to prevent crash if doc doesn't exist
-        await setDoc(doc(db, 'drivers', driverId), { status: 'offline' }, { merge: true });
-        updateUI();
-      } else {
-        toggleBtn.textContent = 'Locating...';
-        toggleBtn.disabled = true;
-        
-        navigator.geolocation.getCurrentPosition(async (position) => {
-          isOnline = true;
-          
-          // Use setDoc with merge to create the doc if it doesn't exist
-          await setDoc(doc(db, 'drivers', driverId), {
-            name: document.getElementById('headerDriverName').textContent, // Default name
-            phone: driverId,
-            vehicleType: "bakkie", // Default fallback
-            zone: "East Rand",     // Default fallback
-            plate: "JHB 123 GP",   // Default fallback
-            status: 'online',
-            lat: position.coords.latitude,
-            lng: position.coords.longitude,
-            lastPing: new Date()
-          }, { merge: true });
-
-          toggleBtn.disabled = false;
-          updateUI();
-        }, (error) => {
-          alert("Please allow location access to go online.");
-          toggleBtn.textContent = 'Go Online';
-          toggleBtn.disabled = false;
-        }, { enableHighAccuracy: true });
-      }
+                toggleBtn.disabled = false;
+                updateUI();
+            }, (error) => {
+                alert("Please allow location access to go online.");
+                toggleBtn.textContent = 'Go Online';
+                toggleBtn.disabled = false;
+            }, { enableHighAccuracy: true });
+        }
     });
 
     function updateUI() {
-      if (isOnline) {
-        toggleBtn.textContent = 'Go Offline';
-        toggleBtn.className = 'bg-slate-800 border border-slate-700 text-white px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition';
-        statusIndicator.className = 'absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-slate-900 bg-emerald-500';
-      } else {
-        toggleBtn.textContent = 'Go Online';
-        toggleBtn.className = 'bg-orange-600 hover:bg-orange-500 text-white px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition shadow-lg shadow-orange-600/30';
-        statusIndicator.className = 'absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-slate-900 bg-slate-500';
-      }
+        if (isOnline) {
+            toggleBtn.textContent = 'Go Offline';
+            toggleBtn.className = 'bg-slate-800 border border-slate-700 text-white px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition';
+            statusIndicator.className = 'absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-slate-900 bg-emerald-500';
+        } else {
+            toggleBtn.textContent = 'Go Online';
+            toggleBtn.className = 'bg-orange-600 hover:bg-orange-500 text-white px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition shadow-lg shadow-orange-600/30';
+            statusIndicator.className = 'absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-slate-900 bg-slate-500';
+        }
     }
   </script>
 </body>
