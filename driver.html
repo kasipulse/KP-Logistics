@@ -1,28 +1,157 @@
-<script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, collection, addDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Drive With KP Logistics | Driver Registration</title>
+    
+    <meta name="description" content="Join the KP Logistics network. Register as a driver to receive transport jobs and earn more with low commission.">
+    <meta name="theme-color" content="#0f172a">
 
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen">
+
+    <!-- Header -->
+    <header class="bg-slate-900 text-white border-b border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <a href="index.html" class="w-8 h-8 bg-orange-600 rounded-lg flex items-center justify-center font-black text-sm text-white">KP</a>
+                <div>
+                    <h1 class="text-sm font-extrabold tracking-wider uppercase leading-none text-white">Partner Fleet</h1>
+                    <span class="text-[9px] text-orange-400 font-semibold uppercase tracking-widest block mt-0.5">Driver Registration</span>
+                </div>
+            </div>
+            <div class="flex items-center space-x-3">
+                <button id="installAppBtn" class="hidden bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold px-3 py-2 rounded-lg transition uppercase tracking-wider">
+                    Install App
+                </button>
+                <a href="index.html" class="text-xs text-slate-300 hover:text-white font-bold transition">Back to Site</a>
+            </div>
+        </div>
+    </header>
+
+    <!-- Form -->
+    <main class="max-w-xl mx-auto px-4 py-10">
+        <div class="bg-white p-6 sm:p-8 rounded-3xl shadow-xl border border-slate-200">
+            
+            <div class="text-center mb-8">
+                <h2 class="text-2xl font-black text-slate-900 tracking-tight">Join the Network</h2>
+                <p class="text-sm text-slate-500 mt-2">Register your vehicle and start earning today.</p>
+            </div>
+
+            <form id="driverForm" class="space-y-4">
+                <!-- Personal Details -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Full Name</label>
+                        <input type="text" id="driverName" required placeholder="e.g. Mpho Mahlaba" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-medium text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">SA ID Number (13 Digits)</label>
+                        <input type="text" id="driverIdNumber" required maxlength="13" placeholder="e.g. 9201015800083" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-medium text-sm">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Phone Number (10 Digits)</label>
+                        <input type="tel" id="driverPhone" required maxlength="10" placeholder="0821234567" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-medium text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Create 4-Digit PIN</label>
+                        <input type="password" id="driverPin" required maxlength="4" placeholder="••••" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-medium text-sm">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Email Address</label>
+                    <input type="email" id="driverEmail" required placeholder="mpho@example.com" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-medium text-sm">
+                </div>
+
+                <!-- Vehicle Details -->
+                <div class="pt-4 border-t border-slate-100">
+                    <h3 class="text-sm font-bold text-slate-900 mb-3">Vehicle Information</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Vehicle Type</label>
+                            <select id="regVehicleType" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-medium text-sm">
+                                <option value="bakkie" selected>Light Bakkie (1-Ton)</option>
+                                <option value="closedbakkie">Canopy Bakkie (Protected)</option>
+                                <option value="panelvan">Panel Van</option>
+                                <option value="medtruck">Medium Truck (4-Ton)</option>
+                                <option value="8ton">8-Ton Heavy Truck (Box)</option>
+                                <option value="flatbed">Flatbed Truck</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Vehicle Model & Color</label>
+                            <input type="text" id="vehicleModel" required placeholder="e.g. Toyota Hilux - White" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-medium text-sm">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Operational Details -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Fuel Type</label>
+                        <select id="fuelType" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-medium text-sm">
+                            <option value="petrol" selected>Petrol</option>
+                            <option value="diesel">Diesel</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Operating Zone</label>
+                        <select id="driverZone" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-medium text-sm">
+                            <option value="East Rand" selected>East Rand (Benoni, Boksburg)</option>
+                            <option value="Johannesburg">Johannesburg Central</option>
+                            <option value="Pretoria">Pretoria / Tshwane</option>
+                            <option value="West Rand">West Rand</option>
+                            <option value="Vaal">Vaal Triangle</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Voucher Code (Optional)</label>
+                    <input type="text" id="voucherCode" placeholder="Enter referral code" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-medium text-sm">
+                </div>
+
+                <button type="submit" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-4 rounded-xl transition shadow-lg shadow-orange-600/30 flex items-center justify-center space-x-2 mt-6">
+                    <span>Register as Driver</span>
+                    <i class="fa-solid fa-arrow-right"></i>
+                </button>
+            </form>
+        </div>
+    </main>
+
+    <!-- Script -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        // PWA Install Logic
         let deferredPrompt;
         const installBtn = document.getElementById('installAppBtn');
-        installBtn.classList.remove('hidden');
-        installBtn.classList.add('flex');
-
-        window.addEventListener('beforeinstallprompt', (e) => {
-            e.preventDefault();
-            deferredPrompt = e;
-        });
-
-        installBtn.addEventListener('click', async () => {
-            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-            if (isIOS) {
-                alert("📱 To install on your iPhone:\n\n1. Tap the 'Share' button ⎋ below.\n2. Select 'Add to Home Screen ➕'.");
-            } else if (deferredPrompt) {
-                deferredPrompt.prompt();
-                deferredPrompt = null;
-            } else {
-                alert("To install this app, open your browser menu and select 'Install App' or 'Add to Home Screen'.");
-            }
-        });
+        if (installBtn) {
+            installBtn.classList.remove('hidden');
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredPrompt = e;
+            });
+            installBtn.addEventListener('click', async () => {
+                const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+                if (isIOS) {
+                    alert("📱 To install on your iPhone:\n\n1. Tap the 'Share' button ⎋ below.\n2. Select 'Add to Home Screen ➕'.");
+                } else if (deferredPrompt) {
+                    deferredPrompt.prompt();
+                    deferredPrompt = null;
+                } else {
+                    alert("To install this app, open your browser menu and select 'Install App' or 'Add to Home Screen'.");
+                }
+            });
+        }
 
         const firebaseConfig = {
             apiKey: "AIzaSyABtMzUk8hZ0fJgPG3Osz2lQ64RkmBS3kw",
@@ -41,39 +170,93 @@
             return /^0[0-9]{9}$/.test(phoneValue);
         }
 
+        // Luhn Algorithm to validate SA ID
+        function validateSAID(idNumber) {
+            if (!/^\d{13}$/.test(idNumber)) return false;
+            let sum = 0;
+            let alternate = false;
+            for (let i = idNumber.length - 1; i >= 0; i--) {
+                let n = parseInt(idNumber.charAt(i), 10);
+                if (alternate) {
+                    n *= 2;
+                    if (n > 9) n = (n % 10) + 1;
+                }
+                sum += n;
+                alternate = !alternate;
+            }
+            return (sum % 10 === 0);
+        }
+
+        function normalisePhone(raw) {
+            let phone = String(raw || '').replace(/\s+/g, '').replace('+', '');
+            if (phone.startsWith('0')) phone = '27' + phone.slice(1);
+            return phone;
+        }
+
         document.getElementById('driverForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             
-            const phone = document.getElementById('driverPhone').value.trim();
+            const phoneInput = document.getElementById('driverPhone').value.trim();
+            const saId = document.getElementById('driverIdNumber').value.trim();
             const pin = document.getElementById('driverPin').value.trim();
             const driverName = document.getElementById('driverName').value.trim();
 
-            if (!validatePhone(phone)) {
+            if (!validatePhone(phoneInput)) {
                 alert("Please enter a valid 10-digit South African mobile number starting with 0.");
                 document.getElementById('driverPhone').focus();
                 return;
             }
 
+            if (!validateSAID(saId)) {
+                alert("Please enter a valid 13-digit South African ID number.");
+                document.getElementById('driverIdNumber').focus();
+                return;
+            }
+
+            const driverId = normalisePhone(phoneInput);
+
             try {
-                await addDoc(collection(db, "drivers"), {
+                // 🛑 CHECK 1: Is this phone number already registered?
+                const phoneDoc = await getDoc(doc(db, "drivers", driverId));
+                if (phoneDoc.exists()) {
+                    alert("This phone number is already registered. Please log in to the portal.");
+                    return;
+                }
+
+                // 🛑 CHECK 2: Is this SA ID already registered to someone else?
+                const idQuery = query(collection(db, "drivers"), where("saId", "==", saId));
+                const idSnapshot = await getDocs(idQuery);
+                
+                if (!idSnapshot.empty) {
+                    alert("This South African ID is already linked to another account. Duplicate accounts are not allowed.");
+                    return;
+                }
+
+                // ✅ ALL CLEAR: Save the Driver
+                await setDoc(doc(db, "drivers", driverId), {
                     name: driverName,
                     email: document.getElementById('driverEmail').value,
                     vehicleModel: document.getElementById('vehicleModel').value,
                     vehicleType: document.getElementById('regVehicleType').value,
-                    phone: phone,
+                    phone: phoneInput, 
+                    saId: saId, 
                     pin: pin,
                     fuelType: document.getElementById('fuelType').value,
                     zone: document.getElementById('driverZone').value,
                     voucherCode: document.getElementById('voucherCode').value.trim() || "None Provided",
-                    status: "Active - Registered",
+                    status: "offline",
                     createdAt: new Date()
-                });
+                }, { merge: true });
                 
+                localStorage.setItem('kp_driver_id', driverId);
                 alert("Registration successful! Welcome to the KP Logistics Driver Network.");
                 window.location.href = "driver-portal.html";
+
             } catch (error) {
                 console.error("Error saving driver profile: ", error);
                 alert("Registration failed. Please check your connection and try again.");
             }
         });
     </script>
+</body>
+</html>
