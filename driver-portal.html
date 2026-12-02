@@ -1,19 +1,435 @@
-<!-- Login Modal (Shows if not logged in) -->
-  <div id="loginModal" class="fixed inset-0 bg-slate-900/90 backdrop-blur-sm z-[100] flex items-center justify-center p-4 hidden">
-    <div class="bg-white rounded-3xl p-6 w-full max-w-sm space-y-4 shadow-2xl">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Driver Dashboard | KP Logistics</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    ::-webkit-scrollbar { display: none; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen pb-20">
+
+  <!-- LOGIN MODAL -->
+  <div id="loginModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-md z-[100] flex items-center justify-center p-4 hidden transition-opacity duration-300">
+    <div class="bg-white rounded-3xl p-6 w-full max-w-sm space-y-5 shadow-[0_20px_50px_rgba(0,0,0,0.2)] border border-slate-200">
+      
       <div class="text-center">
-        <h2 class="text-xl font-black text-slate-900">Welcome Back</h2>
-        <p class="text-xs text-slate-500 mt-1">Enter your phone number and PIN to log in.</p>
+        <div class="w-14 h-14 bg-orange-600 rounded-2xl flex items-center justify-center font-black text-white mx-auto mb-4 text-xl shadow-lg shadow-orange-600/30">
+          KP
+        </div>
+        <h2 class="text-2xl font-black text-slate-900 tracking-tight">Welcome Back</h2>
+        <p class="text-sm text-slate-500 mt-1 font-medium">Log in to your driver portal</p>
       </div>
+
       <div class="space-y-3">
-        <input type="tel" id="loginPhone" placeholder="Phone (e.g. 0821234567)" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none font-bold text-sm">
-        <input type="password" id="loginPin" placeholder="4-Digit PIN" maxlength="4" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none font-bold text-sm text-center tracking-widest">
-        <button id="loginBtn" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3.5 rounded-xl transition shadow-lg shadow-orange-600/30">
-          Log In
+        <div>
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Phone Number</label>
+          <input type="tel" id="loginPhone" placeholder="e.g. 0821234567" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm">
+        </div>
+        
+        <div>
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">4-Digit PIN</label>
+          <input type="password" id="loginPin" placeholder="••••" maxlength="4" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-center tracking-[0.5em]">
+        </div>
+
+        <button id="loginBtn" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-4 rounded-xl transition shadow-lg shadow-orange-600/30 flex items-center justify-center space-x-2 mt-2">
+          <span>Log In</span>
+          <i class="fa-solid fa-arrow-right"></i>
         </button>
       </div>
-      <div class="text-center pt-2">
-        <a href="drivers.html" class="text-xs text-slate-500 font-bold hover:text-orange-500">New driver? Register here</a>
+
+      <div class="text-center pt-2 border-t border-slate-100">
+        <a href="drivers.html" class="text-xs text-slate-500 font-bold hover:text-orange-500 transition">New driver? Register here</a>
       </div>
     </div>
   </div>
+
+  <!-- Header -->
+  <header class="bg-slate-900 text-white px-5 pt-8 pb-16 rounded-b-3xl shadow-lg relative overflow-hidden">
+    <div class="absolute inset-0 opacity-10" style="background-image: radial-gradient(circle at 2px 2px, white 1px, transparent 0); background-size: 24px 24px;"></div>
+    
+    <div class="relative z-10 flex justify-between items-start">
+      <div class="flex items-center space-x-3">
+        <div class="relative">
+          <img src="https://ui-avatars.com/api/?name=Driver&background=f97316&color=fff&size=128" alt="Profile" class="w-14 h-14 rounded-full border-2 border-orange-500 object-cover" id="profilePic">
+          <div class="absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-slate-900 bg-slate-500" id="statusIndicator"></div>
+        </div>
+        <div>
+          <p class="text-xs text-slate-400 font-semibold uppercase tracking-wider">Welcome back,</p>
+          <h1 id="headerDriverName" class="text-xl font-bold tracking-tight">Loading...</h1>
+          <div class="flex items-center text-orange-400 text-xs mt-0.5">
+            <i class="fa-solid fa-star mr-1 text-[10px]"></i>
+            <span class="font-bold" id="headerRating">0.0</span>
+          </div>
+        </div>
+      </div>
+      
+      <button id="toggleOnlineBtn" class="bg-orange-600 hover:bg-orange-500 text-white px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition shadow-lg shadow-orange-600/30">
+        Go Online
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-md mx-auto px-4 -mt-8 relative z-20 space-y-4">
+
+    <!-- Active Trip Alert -->
+    <div id="activeTripAlert" class="hidden bg-orange-500 text-white p-4 rounded-2xl shadow-lg flex justify-between items-center cursor-pointer transform transition hover:scale-[1.02]">
+      <div>
+        <p class="text-[10px] font-bold uppercase tracking-wider text-orange-200">Active Trip</p>
+        <p class="font-black text-lg">Tap to view details</p>
+      </div>
+      <i class="fa-solid fa-arrow-right text-xl"></i>
+    </div>
+
+    <!-- Earnings Card -->
+    <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/60 flex items-center justify-between">
+      <div>
+        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Wallet Balance</p>
+        <p id="walletBalance" class="text-3xl font-black text-slate-900 mt-1">R 0.00</p>
+        <p id="todayEarnings" class="text-xs text-emerald-500 font-semibold mt-1"><i class="fa-solid fa-arrow-trend-up mr-1"></i> R0 earned today</p>
+      </div>
+      <div class="w-12 h-12 bg-slate-50 rounded-xl flex items-center justify-center text-slate-400">
+        <i class="fa-solid fa-wallet text-xl"></i>
+      </div>
+    </div>
+
+    <!-- Next Payout (Dynamic) -->
+    <div class="bg-slate-900 text-white rounded-3xl p-5 shadow-lg flex items-center justify-between">
+      <div>
+        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Next Payout</p>
+        <p id="payoutDate" class="text-xl font-black text-white mt-0.5">Pending Verification</p>
+      </div>
+      <div class="text-right">
+        <p class="text-sm font-bold text-orange-400" id="payoutAmount">R 0.00</p>
+        <p class="text-[10px] text-slate-400" id="payoutBank">No Bank Linked</p>
+      </div>
+    </div>
+
+    <!-- Profile & Verification Details -->
+    <details class="bg-white rounded-3xl shadow-sm border border-slate-200/60 overflow-hidden group">
+      <summary class="p-5 flex items-center justify-between cursor-pointer list-none">
+        <div class="flex items-center space-x-3">
+          <div class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-600">
+            <i class="fa-solid fa-user-gear"></i>
+          </div>
+          <div>
+            <p class="text-sm font-bold text-slate-900">Profile & Verifications</p>
+            <p id="verificationStatusText" class="text-[10px] text-red-500 font-bold">Action Required</p>
+          </div>
+        </div>
+        <i class="fa-solid fa-chevron-down text-slate-400 group-open:rotate-180 transition-transform"></i>
+      </summary>
+      
+      <div class="p-5 pt-0 border-t border-slate-100 space-y-4">
+        <!-- Verification Checklist -->
+        <div class="space-y-2 mt-4">
+          <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Document Checklist</p>
+          
+          <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="flex items-center space-x-2">
+              <i id="icon-id" class="fa-solid fa-circle-xmark text-red-400"></i>
+              <span class="text-xs font-bold text-slate-700">SA ID Copy</span>
+            </div>
+            <button class="text-[10px] font-bold text-orange-600 uppercase" onclick="uploadDocument('id')">Upload</button>
+          </div>
+
+          <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="flex items-center space-x-2">
+              <i id="icon-license" class="fa-solid fa-circle-xmark text-red-400"></i>
+              <span class="text-xs font-bold text-slate-700">Driver's License & PrDP</span>
+            </div>
+            <button class="text-[10px] font-bold text-orange-600 uppercase" onclick="uploadDocument('license')">Upload</button>
+          </div>
+
+          <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="flex items-center space-x-2">
+              <i id="icon-bank" class="fa-solid fa-circle-xmark text-red-400"></i>
+              <span class="text-xs font-bold text-slate-700">Bank Confirmation Letter</span>
+            </div>
+            <button class="text-[10px] font-bold text-orange-600 uppercase" onclick="uploadDocument('bank')">Upload</button>
+          </div>
+        </div>
+
+        <!-- Vehicle Info -->
+        <div class="space-y-2 pt-2">
+          <label class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Vehicle Details</label>
+          <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div>
+              <p id="vehicleTypeDisplay" class="text-sm font-bold text-slate-900">Loading...</p>
+              <p id="vehicleModelDisplay" class="text-xs text-slate-500">Loading...</p>
+            </div>
+            <span class="bg-slate-900 text-white text-xs font-bold px-2 py-1 rounded" id="plateDisplay">PLATE</span>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- Support -->
+    <a href="https://wa.me/27821234567" class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/60 flex items-center justify-between cursor-pointer block">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-600">
+          <i class="fa-solid fa-headset"></i>
+        </div>
+        <div>
+          <p class="text-sm font-bold text-slate-900">Driver Support</p>
+          <p class="text-[10px] text-slate-500">Chat with dispatch on WhatsApp</p>
+        </div>
+      </div>
+      <i class="fa-brands fa-whatsapp text-emerald-500 text-xl"></i>
+    </a>
+  </main>
+
+  <!-- Bottom Nav -->
+  <nav class="fixed bottom-0 w-full bg-white border-t border-slate-200 py-2 pb-safe flex justify-around items-center z-50">
+    <a href="driver-portal.html" class="flex flex-col items-center p-2 text-orange-500">
+      <i class="fa-solid fa-house text-lg"></i><span class="text-[9px] font-bold mt-1 uppercase">Home</span>
+    </a>
+    <a href="#" class="flex flex-col items-center p-2 text-slate-400 hover:text-slate-600">
+      <i class="fa-solid fa-clock-rotate-left text-lg"></i><span class="text-[9px] font-bold mt-1 uppercase">History</span>
+    </a>
+    <a href="#" class="flex flex-col items-center p-2 text-slate-400 hover:text-slate-600">
+      <i class="fa-solid fa-wallet text-lg"></i><span class="text-[9px] font-bold mt-1 uppercase">Earnings</span>
+    </a>
+  </nav>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, query, where } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyABtMzUk8hZ0fJgPG3Osz2lQ64RkmBS3kw",
+      authDomain: "kp-logistics-1a015.firebaseapp.com",
+      projectId: "kp-logistics-1a015",
+      storageBucket: "kp-logistics-1a015.firebasestorage.app",
+      messagingSenderId: "334125590321",
+      appId: "1:334125590321:web:2adf74f76c7a68c6ddb210"
+    };
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const storage = getStorage(app);
+
+    let driverId = localStorage.getItem('kp_driver_id');
+    let isOnline = false;
+    let driverData = {};
+    let profileUnsubscribe = null;
+    let tripsUnsubscribe = null;
+
+    const loginModal = document.getElementById('loginModal');
+    const toggleBtn = document.getElementById('toggleOnlineBtn');
+    const statusIndicator = document.getElementById('statusIndicator');
+    const activeTripAlert = document.getElementById('activeTripAlert');
+
+    // --- 1. LOGIN LOGIC ---
+    function showLogin() {
+        loginModal.classList.remove('hidden');
+    }
+
+    document.getElementById('loginBtn').addEventListener('click', async () => {
+        const phoneInput = document.getElementById('loginPhone').value.trim();
+        const pin = document.getElementById('loginPin').value.trim();
+
+        if (!phoneInput || !pin) {
+            alert("Please enter both phone number and PIN.");
+            return;
+        }
+
+        let cleanPhone = phoneInput.replace(/\s+/g, '').replace('+', '');
+        if (cleanPhone.startsWith('0')) cleanPhone = '27' + cleanPhone.slice(1);
+
+        try {
+            const docSnap = await getDoc(doc(db, 'drivers', cleanPhone));
+            
+            if (docSnap.exists() && docSnap.data().pin === pin) {
+                localStorage.setItem('kp_driver_id', cleanPhone);
+                loginModal.classList.add('hidden');
+                driverId = cleanPhone;
+                startApp(); // Load data
+            } else {
+                alert("Invalid phone number or PIN.");
+            }
+        } catch (e) {
+            console.error(e);
+            alert("Login failed. Check your connection.");
+        }
+    });
+
+    // --- 2. APP STARTUP ---
+    function startApp() {
+        if (!driverId) {
+            showLogin();
+            return;
+        }
+
+        // Detach old listeners if restarting
+        if (profileUnsubscribe) profileUnsubscribe();
+        if (tripsUnsubscribe) tripsUnsubscribe();
+
+        // Listener: Driver Profile Data
+        profileUnsubscribe = onSnapshot(doc(db, 'drivers', driverId), (snap) => {
+            if (snap.exists()) {
+                driverData = snap.data();
+                
+                // Header
+                document.getElementById('headerDriverName').textContent = driverData.name || "Driver";
+                document.getElementById('headerRating').textContent = (driverData.rating || 5.0).toFixed(2);
+                
+                // Avatar
+                const nameParts = (driverData.name || "Driver").split(' ');
+                const initials = nameParts.length > 1 ? nameParts[0][0] + nameParts[1][0] : nameParts[0][0];
+                document.getElementById('profilePic').src = `https://ui-avatars.com/api/?name=${initials}&background=f97316&color=fff&size=128`;
+
+                // Wallet & Payout
+                const balance = driverData.walletBalance || 0;
+                document.getElementById('walletBalance').textContent = `R ${balance.toFixed(2)}`;
+                
+                if (driverData.bankVerified && driverData.licenseVerified) {
+                    document.getElementById('payoutDate').textContent = "Friday, 28 Nov"; 
+                    document.getElementById('payoutBank').textContent = `${driverData.bankName || 'Bank'} (****${driverData.bankAccount?.slice(-4) || ''})`;
+                    document.getElementById('payoutAmount').textContent = `R ${balance.toFixed(2)}`;
+                    document.getElementById('verificationStatusText').textContent = "Fully Verified";
+                    document.getElementById('verificationStatusText').className = "text-[10px] text-emerald-500 font-bold";
+                } else {
+                    document.getElementById('payoutDate').textContent = "Pending Verification";
+                    document.getElementById('payoutAmount').textContent = "R 0.00";
+                    document.getElementById('payoutBank').textContent = "No Bank Linked";
+                    document.getElementById('verificationStatusText').textContent = "Action Required";
+                    document.getElementById('verificationStatusText').className = "text-[10px] text-red-500 font-bold";
+                }
+
+                // Vehicle
+                const vType = driverData.vehicleType || "bakkie";
+                const displayType = vType === 'bakkie' ? 'Light Bakkie (1-Ton)' : 
+                                    vType === 'closedbakkie' ? 'Canopy Bakkie' : 
+                                    vType === 'panelvan' ? 'Panel Van' : 
+                                    vType === 'medtruck' ? 'Medium Truck (4-Ton)' : 
+                                    vType === '8ton' ? '8-Ton Truck' : 'Vehicle';
+                document.getElementById('vehicleTypeDisplay').textContent = displayType;
+                document.getElementById('vehicleModelDisplay').textContent = driverData.vehicleModel || "Model not specified";
+                document.getElementById('plateDisplay').textContent = driverData.plate || "PLATE";
+
+                // Document Checklist Visuals
+                if (driverData.saIdVerified) document.getElementById('icon-id').className = 'fa-solid fa-circle-check text-emerald-500';
+                if (driverData.licenseVerified) document.getElementById('icon-license').className = 'fa-solid fa-circle-check text-emerald-500';
+                if (driverData.bankVerified) document.getElementById('icon-bank').className = 'fa-solid fa-circle-check text-emerald-500';
+
+                // Status
+                isOnline = driverData.status === 'online';
+                updateUI();
+            } else {
+                // Doc deleted
+                localStorage.removeItem('kp_driver_id');
+                driverId = null;
+                showLogin();
+            }
+        });
+
+        // Listener: Active Trips
+        const q = query(collection(db, "bookings"), where("driverId", "==", driverId), where("status", "in", ["Assigned", "En Route", "Arrived"]));
+        tripsUnsubscribe = onSnapshot(q, (snapshot) => {
+            if (!snapshot.empty) {
+                activeTripAlert.classList.remove('hidden');
+                activeTripAlert.onclick = () => window.location.href = `driver-update.html?ref=${snapshot.docs[0].id}`;
+            } else {
+                activeTripAlert.classList.add('hidden');
+            }
+        });
+    }
+
+    // --- 3. TOGGLE ONLINE LOGIC ---
+    toggleBtn.addEventListener('click', async () => {
+        if (!driverId) return showLogin();
+
+        if (isOnline) {
+            isOnline = false;
+            await setDoc(doc(db, 'drivers', driverId), { status: 'offline' }, { merge: true });
+            updateUI();
+        } else {
+            if (!driverData.licenseVerified || !driverData.bankVerified) {
+                alert("You must complete your document verifications before going online.");
+                return;
+            }
+
+            toggleBtn.textContent = 'Locating...';
+            toggleBtn.disabled = true;
+            
+            navigator.geolocation.getCurrentPosition(async (position) => {
+                isOnline = true;
+                await setDoc(doc(db, 'drivers', driverId), {
+                    status: 'online',
+                    lat: position.coords.latitude,
+                    lng: position.coords.longitude,
+                    lastPing: new Date()
+                }, { merge: true });
+                toggleBtn.disabled = false;
+                updateUI();
+            }, (error) => {
+                alert("Please allow location access to go online.");
+                toggleBtn.textContent = 'Go Online';
+                toggleBtn.disabled = false;
+            }, { enableHighAccuracy: true });
+        }
+    });
+
+    function updateUI() {
+        if (isOnline) {
+            toggleBtn.textContent = 'Go Offline';
+            toggleBtn.className = 'bg-slate-800 border border-slate-700 text-white px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition';
+            statusIndicator.className = 'absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-slate-900 bg-emerald-500';
+        } else {
+            toggleBtn.textContent = 'Go Online';
+            toggleBtn.className = 'bg-orange-600 hover:bg-orange-500 text-white px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition shadow-lg shadow-orange-600/30';
+            statusIndicator.className = 'absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-slate-900 bg-slate-500';
+        }
+    }
+
+    // --- 4. UPLOAD DOCUMENT LOGIC ---
+    window.uploadDocument = async function(type) {
+        if (!driverId) return showLogin();
+
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*,.pdf';
+        
+        input.onchange = async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const storageRef = ref(storage, `drivers/${driverId}/${type}_${Date.now()}`);
+            
+            try {
+                // Show loading state on button
+                const btn = event.target;
+                const oldText = btn.innerText;
+                btn.innerText = "Uploading...";
+                btn.disabled = true;
+
+                await uploadBytes(storageRef, file);
+                const downloadUrl = await getDownloadURL(storageRef);
+
+                const updateData = {};
+                updateData[`${type}Url`] = downloadUrl;
+                updateData[`${type}Submitted`] = true;
+                
+                await setDoc(doc(db, 'drivers', driverId), updateData, { merge: true });
+                
+                btn.innerText = "Submitted";
+                alert(`${type} uploaded successfully! Awaiting admin approval.`);
+            } catch (err) {
+                console.error(err);
+                alert("Upload failed. Please try again.");
+                event.target.innerText = "Upload";
+                event.target.disabled = false;
+            }
+        };
+        input.click();
+    };
+
+    // --- START APP ON LOAD ---
+    startApp();
+  </script>
+</body>
+</html>
