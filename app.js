@@ -1,8 +1,9 @@
 // Import Firebase SDKs
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
-// Firebase Configuration for KP-Logistics
+// Firebase Configuration
 const firebaseConfig = {
     apiKey: "AIzaSyABtMzUk8hZ0fJgPG3Osz2lQ64RkmBS3kw",
     authDomain: "kp-logistics-1a015.firebaseapp.com",
@@ -13,25 +14,53 @@ const firebaseConfig = {
     measurementId: "G-DD5MCVTC81"
 };
 
-// Initialize Firebase
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
-window.db = db;
+const auth = getAuth(app);
+const provider = new GoogleAuthProvider();
+
+let currentUser = null;
+
+// --- AUTHENTICATION LOGIC ---
+const loginBtn = document.getElementById('googleLoginBtn');
+const bookingForm = document.getElementById('bookingForm');
+
+if (loginBtn) {
+    loginBtn.addEventListener('click', () => {
+        signInWithPopup(auth, provider).catch((error) => {
+            console.error("Login failed:", error);
+            alert("Login failed. Please try again.");
+        });
+    });
+}
+
+onAuthStateChanged(auth, (user) => {
+    if (user) {
+        currentUser = user;
+        // Update UI to show user is logged in
+        if (loginBtn) {
+            loginBtn.innerHTML = `<i class="fa-brands fa-google mr-2"></i> Logged in as ${user.displayName}`;
+            loginBtn.classList.remove('bg-black', 'hover:bg-gray-800');
+            loginBtn.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+        }
+    } else {
+        currentUser = null;
+        if (loginBtn) {
+            loginBtn.innerHTML = `<i class="fa-brands fa-google mr-2"></i> Sign in with Google to Book`;
+            loginBtn.classList.add('bg-black', 'hover:bg-gray-800');
+            loginBtn.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
+        }
+    }
+});
 
 // South African market fuel benchmark rates
-const CURRENT_FUEL_PRICES = {
-    petrol: 30.28,
-    diesel: 33.29
-};
-
+const CURRENT_FUEL_PRICES = { petrol: 30.28, diesel: 33.29 };
 let calculatedDistanceKm = 15;
-
-// Variables to store pickup coordinates for dispatch
 let pickupLat = null;
 let pickupLng = null;
 
 // ─────────────────────────────────────────────────────────────
-// ROUTE DISTANCE CALCULATION (Google Maps Distance Matrix)
+// ROUTE DISTANCE CALCULATION
 // ─────────────────────────────────────────────────────────────
 window.calculateRouteDistance = function () {
     const pickupInput = document.getElementById('pickup');
@@ -79,16 +108,7 @@ function calculateFinalFare() {
     const assistantCount = assistantCountEl ? parseInt(assistantCountEl.value) || 0 : 0;
     const loaderFee = assistantCount * 200;
 
-    const basePrices = {
-        bakkie: 350,
-        closedbakkie: 400,
-        panelvan: 520,
-        medtruck: 890,
-        "8ton": 2200,
-        "8tonside": 2500,
-        flatbed: 3000,
-        towtruck: 1800
-    };
+    const basePrices = { bakkie: 350, closedbakkie: 400, panelvan: 520, medtruck: 890, "8ton": 2200, "8tonside": 2500, flatbed: 3000, towtruck: 1800 };
     const baseFee = basePrices[vehicleType] || 350;
 
     const consumptionRates = {
@@ -119,16 +139,14 @@ function updateEstimateDisplay() {
 // ─────────────────────────────────────────────────────────────
 async function handleSuccessfulPaymentReturn(refCode) {
     console.log(`Payment return for reference: ${refCode}`);
-
     window.history.replaceState({}, document.title, window.location.pathname);
-
     if (refCode) {
         window.location.href = `/track.html?ref=${encodeURIComponent(refCode)}`;
     }
 }
 
 // ─────────────────────────────────────────────────────────────
-// DOM READY — bind listeners & handle return URL params
+// DOM READY
 // ─────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
     const dropoffInput = document.getElementById('dropoff');
@@ -144,10 +162,8 @@ document.addEventListener('DOMContentLoaded', () => {
         assistantCountInput.addEventListener('change', updateEstimateDisplay);
     }
 
-    // Initialize Google Places Autocomplete and grab coordinates for pickup
     if (typeof google !== 'undefined' && google.maps && google.maps.places) {
         const options = { componentRestrictions: { country: "za" } };
-        
         if (pickupInput) {
             const autocomplete = new google.maps.places.Autocomplete(pickupInput, options);
             autocomplete.addListener('place_changed', () => {
@@ -155,16 +171,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (place.geometry && place.geometry.location) {
                     pickupLat = place.geometry.location.lat();
                     pickupLng = place.geometry.location.lng();
-                    console.log("Pickup coordinates captured:", pickupLat, pickupLng);
                 }
             });
         }
-        if (dropoffInput) {
-            new google.maps.places.Autocomplete(dropoffInput, options);
-        }
+        if (dropoffInput) new google.maps.places.Autocomplete(dropoffInput, options);
     }
 
-    // Check if customer just returned from a successful payment session
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.get('payment') === 'success') {
         const refCode = urlParams.get('ref');
@@ -173,12 +185,24 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ─────────────────────────────────────────────────────────────
-// FORM SUBMISSION — Yoco Checkout Redirect
+// FORM SUBMISSION
 // ─────────────────────────────────────────────────────────────
-const bookingForm = document.getElementById('bookingForm');
 if (bookingForm) {
     bookingForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+
+        // 🛑 SECURITY CHECK 1: Must be logged in
+        if (!currentUser) {
+            alert("You must sign in with Google before making a booking. This is for the safety of our drivers.");
+            return;
+        }
+
+        // 🛑 SECURITY CHECK 2: Must agree to safety terms
+        const safetyCheck = document.getElementById('safetyCheck');
+        if (safetyCheck && !safetyCheck.checked) {
+            alert("Please confirm that your details are accurate to ensure driver safety.");
+            return;
+        }
 
         const submitBtn = bookingForm.querySelector('button[type="submit"]');
         if (submitBtn) {
@@ -192,7 +216,8 @@ if (bookingForm) {
         const vehicleType = document.getElementById('vehicleType').value;
         const phone = document.getElementById('phone').value;
 
-        const customerEmail = `client_${phone.replace(/\s+/g, '')}@kplogistics.co.za`;
+        // Save the client's verified email from Google
+        const customerEmail = currentUser.email;
 
         const assistantInput = document.getElementById('assistantCount');
         const assistantCount = assistantInput ? parseInt(assistantInput.value) || 0 : 0;
@@ -203,7 +228,6 @@ if (bookingForm) {
         const fareInCents = finalCalculatedFare * 100;
 
         try {
-            // 1. Request Yoco payment initiation session from Render backend
             const response = await fetch('/api/payments/yoco-initiate', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -216,7 +240,6 @@ if (bookingForm) {
             const data = await response.json();
 
             if (data.redirectUrl) {
-                // 2. Pre-save booking record using paymentReference as the doc ID.
                 await setDoc(doc(db, "bookings", paymentReference), {
                     pickup: pickup,
                     dropoff: dropoff,
@@ -224,18 +247,19 @@ if (bookingForm) {
                     vehicleType: vehicleType,
                     phone: phone,
                     clientEmail: customerEmail,
+                    clientName: currentUser.displayName || "Unknown", // Save verified name
+                    clientUid: currentUser.uid, // Save their Google UID
                     assistantsRequested: assistantCount,
                     assistantFeeTotal: `R ${loaderFee}.00`,
                     estimatedDistanceKm: `${calculatedDistanceKm.toFixed(1)} km`,
                     estimatedFare: `R ${finalCalculatedFare}.00`,
                     paymentReference: paymentReference,
                     status: "Pending Payment",
-                    pickupLat: pickupLat,   // <-- Saved for dispatch
-                    pickupLng: pickupLng,   // <-- Saved for dispatch
+                    pickupLat: pickupLat,
+                    pickupLng: pickupLng,
                     createdAt: new Date()
                 });
 
-                // 3. Immediately redirect user to Yoco's secure checkout page
                 window.location.href = data.redirectUrl;
             } else {
                 alert("Could not load Yoco gateway. Please check your Yoco credentials on Render.");
