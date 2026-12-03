@@ -101,7 +101,7 @@
         </div>
     </header>
 
-    <!-- Hero Section & Booking Engine with Faded Map Background -->
+    <!-- Hero Section & Booking Engine -->
     <main class="relative max-w-7xl mx-auto px-6 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
         
         <!-- Faded Map Background -->
@@ -135,7 +135,7 @@
             </div>
         </div>
 
-        <!-- Right Booking Widget Card (Uber Style) -->
+        <!-- Right Booking Widget Card -->
         <div class="lg:col-span-6 w-full max-w-md mx-auto lg:ml-auto relative z-10">
             <div class="bg-white p-6 sm:p-8 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.1)] border border-slate-100 relative overflow-hidden">
                 <div class="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-orange-500 to-amber-500"></div>
@@ -174,7 +174,7 @@
                         <input type="text" id="dropoff" required class="w-full pl-11 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 placeholder-slate-400" placeholder="Enter dropoff address">
                     </div>
 
-                    <!-- Operating Region / Zone Dropdown (Restored) -->
+                    <!-- Operating Region / Zone Dropdown -->
                     <div>
                         <select id="bookingZone" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 appearance-none">
                             <option value="East Rand">East Rand (Benoni, Boksburg, Germiston)</option>
@@ -218,7 +218,20 @@
                         <span class="text-[10px] text-slate-500 font-medium text-right leading-tight">Includes base distance<br>& selected add-ons</span>
                     </div>
 
-                    <!-- Submit -->
+                    <!-- SAFETY CHECKBOX -->
+                    <div class="flex items-start space-x-2 mt-4 mb-2">
+                        <input type="checkbox" id="safetyCheck" class="mt-1 w-4 h-4 text-orange-600 rounded focus:ring-orange-500 border-slate-300">
+                        <label for="safetyCheck" class="text-[11px] text-slate-500 leading-tight">
+                            I confirm that the details provided are accurate and I authorize KP Logistics to verify my identity. I understand that providing false information may result in account suspension.
+                        </label>
+                    </div>
+
+                    <!-- GOOGLE LOGIN BUTTON -->
+                    <button type="button" id="googleLoginBtn" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 px-4 rounded-xl transition flex items-center justify-center mb-3">
+                        <i class="fa-brands fa-google mr-2 text-white"></i> Sign in with Google to Book
+                    </button>
+
+                    <!-- SUBMIT BUTTON -->
                     <button type="submit" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-4 px-4 rounded-xl transition shadow-lg shadow-orange-600/30 flex items-center justify-center space-x-2 text-base mt-2">
                         <span>Dispatch Driver</span>
                         <i class="fa-solid fa-arrow-right text-sm"></i>
@@ -480,7 +493,4 @@
                 if (dropoffInput) new google.maps.places.Autocomplete(dropoffInput, options);
                 if (resellerAddressInput) new google.maps.places.Autocomplete(resellerAddressInput, options);
             }
-        });
-    </script>
-</body>
-</html>
+       
