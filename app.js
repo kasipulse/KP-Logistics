@@ -1,7 +1,7 @@
 // Import Firebase SDKs
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
 // Firebase Configuration
 const firebaseConfig = {
@@ -20,36 +20,62 @@ const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 
 let currentUser = null;
+let bookingDataToResume = null; // Holds the form data while they log in
 
-// --- AUTHENTICATION LOGIC ---
-const loginBtn = document.getElementById('googleLoginBtn');
-const bookingForm = document.getElementById('bookingForm');
+// DOM Elements
+const loginModal = document.getElementById('loginModal');
+const userSessionBanner = document.getElementById('userSessionBanner');
+const userEmailDisplay = document.getElementById('userEmailDisplay');
+const modalGoogleBtn = document.getElementById('modalGoogleBtn');
 
-if (loginBtn) {
-    loginBtn.addEventListener('click', () => {
+// --- AUTHENTICATION UI LOGIC ---
+function showLoginModal() {
+    if (loginModal) loginModal.classList.remove('hidden');
+}
+window.closeLoginModal = function() {
+    if (loginModal) loginModal.classList.add('hidden');
+}
+
+window.logoutUser = function() {
+    signOut(auth);
+}
+
+// Handle Google Login Click
+if (modalGoogleBtn) {
+    modalGoogleBtn.addEventListener('click', () => {
         signInWithPopup(auth, provider).catch((error) => {
             console.error("Login failed:", error);
-            alert("Login failed. Please try again.");
+            if (error.code === 'auth/unauthorized-domain') {
+                alert("Domain not authorized. Please add it in Firebase Console.");
+            } else if (error.code === 'auth/popup-closed-by-user') {
+                // User closed popup, do nothing
+            } else {
+                alert("Login failed. Please try again.");
+            }
         });
     });
 }
 
+// Listen for Auth State Changes
 onAuthStateChanged(auth, (user) => {
     if (user) {
         currentUser = user;
-        // Update UI to show user is logged in
-        if (loginBtn) {
-            loginBtn.innerHTML = `<i class="fa-brands fa-google mr-2"></i> Logged in as ${user.displayName}`;
-            loginBtn.classList.remove('bg-black', 'hover:bg-gray-800');
-            loginBtn.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+        closeLoginModal();
+        
+        // Update UI
+        if (userSessionBanner) userSessionBanner.style.display = 'flex';
+        if (userEmailDisplay) userEmailDisplay.textContent = user.email;
+
+        // If they were trying to book, resume the booking now!
+        if (bookingDataToResume) {
+            processBooking(bookingDataToResume);
+            bookingDataToResume = null; // Clear it
         }
+
     } else {
         currentUser = null;
-        if (loginBtn) {
-            loginBtn.innerHTML = `<i class="fa-brands fa-google mr-2"></i> Sign in with Google to Book`;
-            loginBtn.classList.add('bg-black', 'hover:bg-gray-800');
-            loginBtn.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
-        }
+        // Update UI
+        if (userSessionBanner) userSessionBanner.style.display = 'none';
     }
 });
 
@@ -185,96 +211,96 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ─────────────────────────────────────────────────────────────
-// FORM SUBMISSION
+// FORM SUBMISSION & INTERCEPTION
 // ─────────────────────────────────────────────────────────────
+const bookingForm = document.getElementById('bookingForm');
 if (bookingForm) {
     bookingForm.addEventListener('submit', async (e) => {
         e.preventDefault();
 
-        // 🛑 SECURITY CHECK 1: Must be logged in
-        if (!currentUser) {
-            alert("You must sign in with Google before making a booking. This is for the safety of our drivers.");
-            return;
-        }
-
-        // 🛑 SECURITY CHECK 2: Must agree to safety terms
         const safetyCheck = document.getElementById('safetyCheck');
         if (safetyCheck && !safetyCheck.checked) {
             alert("Please confirm that your details are accurate to ensure driver safety.");
             return;
         }
 
-        const submitBtn = bookingForm.querySelector('button[type="submit"]');
-        if (submitBtn) {
-            submitBtn.disabled = true;
-            submitBtn.innerText = "Connecting to Yoco Secure Checkout...";
-        }
-
+        // Gather form data
         const pickup = document.getElementById('pickup').value;
         const dropoff = document.getElementById('dropoff').value;
         const zone = document.getElementById('bookingZone') ? document.getElementById('bookingZone').value : "East Rand";
         const vehicleType = document.getElementById('vehicleType').value;
         const phone = document.getElementById('phone').value;
-
-        // Save the client's verified email from Google
-        const customerEmail = currentUser.email;
-
         const assistantInput = document.getElementById('assistantCount');
         const assistantCount = assistantInput ? parseInt(assistantInput.value) || 0 : 0;
-        const loaderFee = assistantCount * 200;
 
-        const finalCalculatedFare = calculateFinalFare();
-        const paymentReference = 'KP_PAY_' + Math.floor((Math.random() * 1000000) + 1);
-        const fareInCents = finalCalculatedFare * 100;
+        const data = { pickup, dropoff, zone, vehicleType, phone, assistantCount };
 
-        try {
-            const response = await fetch('/api/payments/yoco-initiate', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    amountInCents: fareInCents,
-                    bookingRef: paymentReference
-                })
+        // 🛑 INTERCEPT: If not logged in, show modal and pause
+        if (!currentUser) {
+            bookingDataToResume = data; // Save data
+            showLoginModal();           // Show popup
+            return;                     // Stop submission
+        }
+
+        // If logged in, proceed
+        processBooking(data);
+    });
+}
+
+// ─────────────────────────────────────────────────────────────
+// CORE BOOKING PROCESS
+// ─────────────────────────────────────────────────────────────
+async function processBooking(data) {
+    const submitBtn = bookingForm.querySelector('button[type="submit"]');
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerText = "Connecting to Yoco...";
+    }
+
+    const { pickup, dropoff, zone, vehicleType, phone, assistantCount } = data;
+    const finalCalculatedFare = calculateFinalFare();
+    const paymentReference = 'KP_PAY_' + Math.floor((Math.random() * 1000000) + 1);
+    const fareInCents = finalCalculatedFare * 100;
+    const loaderFee = assistantCount * 200;
+
+    try {
+        const response = await fetch('/api/payments/yoco-initiate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ amountInCents: fareInCents, bookingRef: paymentReference })
+        });
+
+        const resData = await response.json();
+
+        if (resData.redirectUrl) {
+            await setDoc(doc(db, "bookings", paymentReference), {
+                pickup: pickup,
+                dropoff: dropoff,
+                zone: zone,
+                vehicleType: vehicleType,
+                phone: phone,
+                clientEmail: currentUser.email,           // From Google
+                clientName: currentUser.displayName,      // From Google
+                clientUid: currentUser.uid,               // From Google
+                assistantsRequested: assistantCount,
+                assistantFeeTotal: `R ${loaderFee}.00`,
+                estimatedDistanceKm: `${calculatedDistanceKm.toFixed(1)} km`,
+                estimatedFare: `R ${finalCalculatedFare}.00`,
+                paymentReference: paymentReference,
+                status: "Pending Payment",
+                pickupLat: pickupLat,
+                pickupLng: pickupLng,
+                createdAt: new Date()
             });
 
-            const data = await response.json();
-
-            if (data.redirectUrl) {
-                await setDoc(doc(db, "bookings", paymentReference), {
-                    pickup: pickup,
-                    dropoff: dropoff,
-                    zone: zone,
-                    vehicleType: vehicleType,
-                    phone: phone,
-                    clientEmail: customerEmail,
-                    clientName: currentUser.displayName || "Unknown", // Save verified name
-                    clientUid: currentUser.uid, // Save their Google UID
-                    assistantsRequested: assistantCount,
-                    assistantFeeTotal: `R ${loaderFee}.00`,
-                    estimatedDistanceKm: `${calculatedDistanceKm.toFixed(1)} km`,
-                    estimatedFare: `R ${finalCalculatedFare}.00`,
-                    paymentReference: paymentReference,
-                    status: "Pending Payment",
-                    pickupLat: pickupLat,
-                    pickupLng: pickupLng,
-                    createdAt: new Date()
-                });
-
-                window.location.href = data.redirectUrl;
-            } else {
-                alert("Could not load Yoco gateway. Please check your Yoco credentials on Render.");
-                if (submitBtn) {
-                    submitBtn.disabled = false;
-                    submitBtn.innerText = "Dispatch Driver Now";
-                }
-            }
-        } catch (error) {
-            console.error("Yoco redirection error:", error);
-            alert("Error connecting to payment gateway. Please try again.");
-            if (submitBtn) {
-                submitBtn.disabled = false;
-                submitBtn.innerText = "Dispatch Driver Now";
-            }
+            window.location.href = resData.redirectUrl;
+        } else {
+            alert("Could not load Yoco gateway.");
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.innerText = "Dispatch Driver"; }
         }
-    });
+    } catch (error) {
+        console.error("Yoco error:", error);
+        alert("Error connecting to payment gateway.");
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.innerText = "Dispatch Driver"; }
+    }
 }
