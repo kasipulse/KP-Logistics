@@ -147,17 +147,42 @@
                     <i class="fa-solid fa-truck-fast text-orange-600 text-xl"></i>
                 </div>
 
-                <div id="userSessionBanner" style="display: none;" class="mb-4 p-3 bg-slate-50 rounded-xl flex justify-between items-center text-xs border border-slate-200">
-                    <div>
-                        <span class="text-[10px] uppercase font-bold text-slate-400 block">Signed In</span>
-                        <span id="userEmailDisplay" class="font-bold text-slate-700"></span>
+                <!-- 1. LOGIN SECTION (Shows if not logged in) -->
+                <div id="loginSection" class="mb-6 space-y-3">
+                    <p class="text-xs text-slate-500 font-bold uppercase tracking-wider mb-2">Sign in to book</p>
+                    <button type="button" id="googleLoginBtn" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 px-4 rounded-xl transition flex items-center justify-center space-x-2">
+                        <i class="fa-brands fa-google text-base"></i> <span>Continue with Google</span>
+                    </button>
+                    <button type="button" class="w-full bg-black hover:bg-gray-800 text-white font-bold py-3.5 px-4 rounded-xl transition flex items-center justify-center space-x-2">
+                        <i class="fa-brands fa-apple text-lg"></i> <span>Continue with Apple</span>
+                    </button>
+                    <button type="button" class="w-full bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold py-3.5 px-4 rounded-xl transition flex items-center justify-center space-x-2">
+                        <i class="fa-solid fa-phone text-base text-emerald-500"></i> <span>Continue with Phone</span>
+                    </button>
+                    
+                    <div class="relative flex py-2 items-center">
+                        <div class="flex-grow border-t border-slate-200"></div>
+                        <span class="flex-shrink-0 mx-4 text-slate-400 text-xs font-medium">OR</span>
+                        <div class="flex-grow border-t border-slate-200"></div>
+                    </div>
+                </div>
+
+                <!-- 2. LOGGED IN BANNER (Shows if logged in) -->
+                <div id="userSessionBanner" style="display: none;" class="mb-6 p-3 bg-emerald-50 rounded-xl flex justify-between items-center text-xs border border-emerald-200">
+                    <div class="flex items-center space-x-2">
+                        <i class="fa-solid fa-circle-check text-emerald-500"></i>
+                        <div>
+                            <span class="text-[10px] uppercase font-bold text-emerald-600 block leading-none mb-0.5">Verified Client</span>
+                            <span id="userEmailDisplay" class="font-bold text-slate-700"></span>
+                        </div>
                     </div>
                     <button type="button" onclick="logoutUser()" class="bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 px-2.5 py-1 rounded-lg transition font-semibold">
                         Sign Out
                     </button>
                 </div>
 
-                <form id="bookingForm" class="space-y-4">
+                <!-- 3. BOOKING FORM -->
+                <form id="bookingForm" class="space-y-4 opacity-50 pointer-events-none transition-opacity duration-300" id="mainForm">
                     <!-- Pickup -->
                     <div class="relative">
                         <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
@@ -222,14 +247,9 @@
                     <div class="flex items-start space-x-2 mt-4 mb-2">
                         <input type="checkbox" id="safetyCheck" class="mt-1 w-4 h-4 text-orange-600 rounded focus:ring-orange-500 border-slate-300">
                         <label for="safetyCheck" class="text-[11px] text-slate-500 leading-tight">
-                            I confirm that the details provided are accurate and I authorize KP Logistics to verify my identity. I understand that providing false information may result in account suspension.
+                            I confirm that the details provided are accurate and I authorize KP Logistics to verify my identity.
                         </label>
                     </div>
-
-                    <!-- GOOGLE LOGIN BUTTON -->
-                    <button type="button" id="googleLoginBtn" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 px-4 rounded-xl transition flex items-center justify-center mb-3">
-                        <i class="fa-brands fa-google mr-2 text-white"></i> Sign in with Google to Book
-                    </button>
 
                     <!-- SUBMIT BUTTON -->
                     <button type="submit" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-4 px-4 rounded-xl transition shadow-lg shadow-orange-600/30 flex items-center justify-center space-x-2 text-base mt-2">
@@ -447,50 +467,4 @@
             </div>
             <div class="flex items-center space-x-6 text-slate-400">
                 <span class="flex items-center space-x-1.5"><i class="fa-solid fa-lock text-orange-500 text-[11px]"></i><span>Secure escrow bookings</span></span>
-                <span class="flex items-center space-x-1.5"><i class="fa-solid fa-clock text-orange-500 text-[11px]"></i><span>Support available 24/7</span></span>
-            </div>
-        </div>
-    </footer>
-
-    <!-- Firebase Connection Script -->
-    <script type="module" src="app.js"></script>
-    
-    <script>
-        // PWA Install Prompt Handler
-        let deferredPrompt;
-        const installBtn = document.getElementById('installAppBtn');
-        
-        if (installBtn) {
-            window.addEventListener('beforeinstallprompt', (e) => {
-                e.preventDefault();
-                deferredPrompt = e;
-                installBtn.classList.remove('hidden');
-                installBtn.classList.add('flex');
-            });
-
-            installBtn.addEventListener('click', async () => {
-                if (!deferredPrompt) return;
-                deferredPrompt.prompt();
-                const { outcome } = await deferredPrompt.userChoice;
-                if (outcome === 'accepted') {
-                    console.log('User accepted the install prompt');
-                }
-                deferredPrompt = null;
-                installBtn.classList.add('hidden');
-                installBtn.classList.remove('flex');
-            });
-        }
-
-        // Initialize Google Places Autocomplete restricted to South Africa
-        window.addEventListener('load', function() {
-            const pickupInput = document.getElementById('pickup');
-            const dropoffInput = document.getElementById('dropoff');
-            const resellerAddressInput = document.getElementById('resellerAddress');
-            const options = { componentRestrictions: { country: "za" } };
-            
-            if (typeof google !== 'undefined' && google.maps && google.maps.places) {
-                if (pickupInput) new google.maps.places.Autocomplete(pickupInput, options);
-                if (dropoffInput) new google.maps.places.Autocomplete(dropoffInput, options);
-                if (resellerAddressInput) new google.maps.places.Autocomplete(resellerAddressInput, options);
-            }
-       
+                <span class="flex items-center space-x-1.
