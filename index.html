@@ -191,29 +191,96 @@
                                 <option value="Vaal">Vaal Triangle (Vereeniging)</option>
                             </select>
                         </div>
+                        
                         <div>
-                            <select id="vehicleType" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 appearance-none">
-                                <option value="bakkie" selected>Light Bakkie (1-Ton)</option>
-                                <option value="closedbakkie">Canopy Bakkie (Protected)</option>
-                                <option value="panelvan">Panel Van</option>
-                                <option value="medtruck">Medium Truck (4-Ton)</option>
-                                <option value="8ton">8-Ton Heavy Truck (Box)</option>
-                                <option value="8tonside">8-Ton Open Side / Curtain</option>
-                                <option value="flatbed">Flatbed Truck (Machinery/Steel)</option>
-                                <option value="towtruck">Tow Truck / Breakdown Recovery</option>
-                            </select>
+                            <p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Select Vehicle</p>
+                            <!-- Vehicle Grid -->
+                            <div class="grid grid-cols-2 gap-3">
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="vehicleType" value="bakkie" class="peer sr-only" checked>
+                                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-center peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:ring-1 peer-checked:ring-orange-500 transition">
+                                        <i class="fa-solid fa-truck-pickup text-2xl text-slate-400 peer-checked:text-orange-600 mb-2"></i>
+                                        <p class="text-[11px] font-bold text-slate-700 peer-checked:text-orange-800">1-Ton Bakkie</p>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="vehicleType" value="closedbakkie" class="peer sr-only">
+                                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-center peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:ring-1 peer-checked:ring-orange-500 transition">
+                                        <i class="fa-solid fa-truck text-2xl text-slate-400 peer-checked:text-orange-600 mb-2"></i>
+                                        <p class="text-[11px] font-bold text-slate-700 peer-checked:text-orange-800">Canopy Bakkie</p>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="vehicleType" value="panelvan" class="peer sr-only">
+                                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-center peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:ring-1 peer-checked:ring-orange-500 transition">
+                                        <i class="fa-solid fa-van-shuttle text-2xl text-slate-400 peer-checked:text-orange-600 mb-2"></i>
+                                        <p class="text-[11px] font-bold text-slate-700 peer-checked:text-orange-800">Panel Van</p>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="vehicleType" value="medtruck" class="peer sr-only">
+                                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-center peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:ring-1 peer-checked:ring-orange-500 transition">
+                                        <i class="fa-solid fa-truck-moving text-2xl text-slate-400 peer-checked:text-orange-600 mb-2"></i>
+                                        <p class="text-[11px] font-bold text-slate-700 peer-checked:text-orange-800">4-Ton Truck</p>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="vehicleType" value="8ton" class="peer sr-only">
+                                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-center peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:ring-1 peer-checked:ring-orange-500 transition">
+                                        <i class="fa-solid fa-truck-front text-2xl text-slate-400 peer-checked:text-orange-600 mb-2"></i>
+                                        <p class="text-[11px] font-bold text-slate-700 peer-checked:text-orange-800">8-Ton Box</p>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="vehicleType" value="8tonside" class="peer sr-only">
+                                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-center peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:ring-1 peer-checked:ring-orange-500 transition">
+                                        <i class="fa-solid fa-truck-container text-2xl text-slate-400 peer-checked:text-orange-600 mb-2"></i>
+                                        <p class="text-[11px] font-bold text-slate-700 peer-checked:text-orange-800">8-Ton Open</p>
+                                    </div>
+                                </label>
+                            </div>
                         </div>
                     </div>
 
                     <!-- STEP 3: WEIGHT & HELPERS (Hidden initially) -->
                     <div id="step3" class="hidden space-y-4 pt-4 border-t border-slate-100">
                         <div>
-                            <select id="weightCategory" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 appearance-none">
-                                <option value="base" selected>Standard Load (0 - 100 kg) - Included</option>
-                                <option value="medium">Medium Load (101 - 300 kg) + R150</option>
-                                <option value="heavy">Heavy Load (301 - 800 kg) + R350</option>
-                                <option value="bulk">Commercial Bulk (801+ kg) + R600</option>
-                            </select>
+                            <p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Load Size</p>
+                            <!-- Weight Grid -->
+                            <div class="grid grid-cols-2 gap-3">
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="weightCategory" value="base" class="peer sr-only" checked>
+                                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-center peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:ring-1 peer-checked:ring-orange-500 transition">
+                                        <i class="fa-solid fa-box text-xl text-slate-400 peer-checked:text-orange-600 mb-1"></i>
+                                        <p class="text-[11px] font-bold text-slate-700 peer-checked:text-orange-800">0-100kg</p>
+                                        <p class="text-[9px] text-slate-500 peer-checked:text-orange-600">Included</p>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="weightCategory" value="medium" class="peer sr-only">
+                                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-center peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:ring-1 peer-checked:ring-orange-500 transition">
+                                        <i class="fa-solid fa-boxes-stacked text-xl text-slate-400 peer-checked:text-orange-600 mb-1"></i>
+                                        <p class="text-[11px] font-bold text-slate-700 peer-checked:text-orange-800">100-300kg</p>
+                                        <p class="text-[9px] text-slate-500 peer-checked:text-orange-600">+ R150</p>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="weightCategory" value="heavy" class="peer sr-only">
+                                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-center peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:ring-1 peer-checked:ring-orange-500 transition">
+                                        <i class="fa-solid fa-weight-hanging text-xl text-slate-400 peer-checked:text-orange-600 mb-1"></i>
+                                        <p class="text-[11px] font-bold text-slate-700 peer-checked:text-orange-800">300-800kg</p>
+                                        <p class="text-[9px] text-slate-500 peer-checked:text-orange-600">+ R350</p>
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="weightCategory" value="bulk" class="peer sr-only">
+                                    <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-center peer-checked:border-orange-500 peer-checked:bg-orange-50 peer-checked:ring-1 peer-checked:ring-orange-500 transition">
+                                        <i class="fa-solid fa-pallet text-xl text-slate-400 peer-checked:text-orange-600 mb-1"></i>
+                                        <p class="text-[11px] font-bold text-slate-700 peer-checked:text-orange-800">800kg+</p>
+                                        <p class="text-[9px] text-slate-500 peer-checked:text-orange-600">+ R600</p>
+                                    </div>
+                                </label>
+                            </div>
                         </div>
                         <div>
                             <input type="number" id="assistantCount" min="0" max="10" value="0" placeholder="Helpers / Loaders (R200 each)" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900">
@@ -390,189 +457,4 @@
             <div class="w-full lg:w-96 bg-slate-950/80 p-6 rounded-2xl border border-slate-700 space-y-3">
                 <h4 class="text-xs font-bold uppercase tracking-wider text-orange-400">Quick WhatsApp Booking</h4>
                 <div>
-                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Your Exact Collection Address</label>
-                    <input type="text" id="resellerAddress" placeholder="e.g., 24 Vilakazi St, Orlando West" class="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white outline-none focus:ring-2 focus:ring-orange-500">
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Zone</label>
-                        <select id="resellerZone" class="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white outline-none focus:ring-2 focus:ring-orange-500">
-                            <option value="Urban (R90)">Urban (R90)</option>
-                            <option value="Outlying (R120)">Outlying (R120)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Phone Number</label>
-                        <input type="tel" id="resellerPhone" maxlength="10" placeholder="0821234567" class="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white outline-none focus:ring-2 focus:ring-orange-500">
-                    </div>
-                </div>
-                <button id="resellerWaBtn" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl text-xs transition inline-flex items-center justify-center space-x-2 shadow-lg shadow-emerald-600/20">
-                    <i class="fa-brands fa-whatsapp text-base"></i>
-                    <span>Send Collection to WhatsApp</span>
-                </button>
-                <p class="text-[10px] text-slate-400 text-center">Cut-off: 1:00 PM (Late collections accommodated if driver is in area)</p>
-            </div>
-        </div>
-    </section>
-
-    <!-- Why KP-Logistics Section -->
-    <section class="max-w-7xl mx-auto px-6 py-16 border-t border-slate-200 relative z-10">
-        <div class="flex flex-col md:flex-row md:items-end justify-between mb-12">
-            <div>
-                <span class="text-xs font-bold uppercase tracking-widest text-orange-600">Why KP Logistics</span>
-                <h3 class="text-3xl md:text-4xl font-extrabold text-slate-900 mt-1 tracking-tight">The easy way to move.</h3>
-            </div>
-            <p class="text-sm text-slate-500 max-w-sm mt-3 md:mt-0">
-                A dependable logistics partner for homes, retailers and industrial projects across town.
-            </p>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md transition">
-                <div class="w-12 h-12 bg-slate-900 text-orange-500 rounded-xl flex items-center justify-center text-xl mb-4">
-                    <i class="fa-solid fa-shield-halved"></i>
-                </div>
-                <h4 class="text-lg font-bold text-slate-900 mb-1">Vetted Drivers</h4>
-                <p class="text-sm text-slate-500">Verified & reliable operators</p>
-            </div>
-            <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md transition">
-                <div class="w-12 h-12 bg-slate-900 text-orange-500 rounded-xl flex items-center justify-center text-xl mb-4">
-                    <i class="fa-solid fa-bolt"></i>
-                </div>
-                <h4 class="text-lg font-bold text-slate-900 mb-1">Instant Dispatch</h4>
-                <p class="text-sm text-slate-500">Fast vehicle matching</p>
-            </div>
-            <div class="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm hover:shadow-md transition">
-                <div class="w-12 h-12 bg-slate-900 text-orange-500 rounded-xl flex items-center justify-center text-xl mb-4">
-                    <i class="fa-solid fa-headset"></i>
-                </div>
-                <h4 class="text-lg font-bold text-slate-900 mb-1">24/7 Support</h4>
-                <p class="text-sm text-slate-500">Always here to help</p>
-            </div>
-        </div>
-    </section>
-
-    <!-- Footer Section -->
-    <footer class="bg-slate-950 text-slate-400 py-6 border-t border-slate-800 relative z-10">
-        <div class="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center text-xs space-y-4 md:space-y-0">
-            <div class="flex items-center space-x-3">
-                <div class="bg-orange-600 text-white font-black px-2 py-1 rounded text-[10px]">KP</div>
-                <p>&copy; 2026 Kasiplus (PTY) Ltd. All rights reserved.</p>
-            </div>
-            <div class="flex items-center space-x-6 text-slate-400">
-                <span class="flex items-center space-x-1.5"><i class="fa-solid fa-lock text-orange-500 text-[11px]"></i><span>Secure escrow bookings</span></span>
-                <span class="flex items-center space-x-1.5"><i class="fa-solid fa-clock text-orange-500 text-[11px]"></i><span>Support available 24/7</span></span>
-            </div>
-        </div>
-    </footer>
-
-    <!-- LOGIN MODAL (Hidden by default) -->
-    <div id="loginModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-md z-[100] flex items-center justify-center p-4 hidden transition-opacity duration-300">
-        <div class="bg-white rounded-3xl p-6 w-full max-w-sm space-y-5 shadow-[0_20px_50px_rgba(0,0,0,0.2)] border border-slate-200">
-            
-            <div class="text-center">
-                <div class="w-14 h-14 bg-orange-600 rounded-2xl flex items-center justify-center font-black text-white mx-auto mb-4 text-xl shadow-lg shadow-orange-600/30">
-                    KP
-                </div>
-                <h2 class="text-2xl font-black text-slate-900 tracking-tight">Almost there!</h2>
-                <p class="text-sm text-slate-500 mt-1 font-medium">Sign in to verify your identity and dispatch a driver.</p>
-            </div>
-
-            <div class="space-y-3">
-                <button type="button" id="modalGoogleBtn" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 px-4 rounded-xl transition flex items-center justify-center space-x-2">
-                    <i class="fa-brands fa-google text-base"></i> <span>Continue with Google</span>
-                </button>
-                <button type="button" class="w-full bg-black hover:bg-gray-800 text-white font-bold py-3.5 px-4 rounded-xl transition flex items-center justify-center space-x-2">
-                    <i class="fa-brands fa-apple text-lg"></i> <span>Continue with Apple</span>
-                </button>
-                <button type="button" class="w-full bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold py-3.5 px-4 rounded-xl transition flex items-center justify-center space-x-2">
-                    <i class="fa-solid fa-phone text-base text-emerald-500"></i> <span>Continue with Phone</span>
-                </button>
-            </div>
-
-            <div class="text-center pt-2">
-                <button onclick="closeLoginModal()" class="text-xs text-slate-500 font-bold hover:text-orange-500">Cancel</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Firebase Connection Script -->
-    <script type="module" src="app.js"></script>
-    
-    <script>
-        // PWA Install Prompt Handler
-        let deferredPrompt;
-        const installBtn = document.getElementById('installAppBtn');
-        
-        if (installBtn) {
-            window.addEventListener('beforeinstallprompt', (e) => {
-                e.preventDefault();
-                deferredPrompt = e;
-                installBtn.classList.remove('hidden');
-                installBtn.classList.add('flex');
-            });
-
-            installBtn.addEventListener('click', async () => {
-                if (!deferredPrompt) return;
-                deferredPrompt.prompt();
-                const { outcome } = await deferredPrompt.userChoice;
-                if (outcome === 'accepted') {
-                    console.log('User accepted the install prompt');
-                }
-                deferredPrompt = null;
-                installBtn.classList.add('hidden');
-                installBtn.classList.remove('flex');
-            });
-        }
-
-        // Initialize Google Places Autocomplete restricted to South Africa
-        window.addEventListener('load', function() {
-            const pickupInput = document.getElementById('pickup');
-            const dropoffInput = document.getElementById('dropoff');
-            const resellerAddressInput = document.getElementById('resellerAddress');
-            const options = { componentRestrictions: { country: "za" } };
-            
-            if (typeof google !== 'undefined' && google.maps && google.maps.places) {
-                if (pickupInput) new google.maps.places.Autocomplete(pickupInput, options);
-                if (dropoffInput) new google.maps.places.Autocomplete(dropoffInput, options);
-                if (resellerAddressInput) new google.maps.places.Autocomplete(resellerAddressInput, options);
-            }
-        });
-
-        // --- NEW: STEP-BY-STEP FORM REVEAL LOGIC ---
-        document.addEventListener('DOMContentLoaded', () => {
-            const pickupInput = document.getElementById('pickup');
-            const dropoffInput = document.getElementById('dropoff');
-            const step2 = document.getElementById('step2');
-            const vehicleType = document.getElementById('vehicleType');
-            const step3 = document.getElementById('step3');
-            const weightCategory = document.getElementById('weightCategory');
-            const step4 = document.getElementById('step4');
-
-            function checkStep1() {
-                if (pickupInput.value.trim() !== '' && dropoffInput.value.trim() !== '') {
-                    step2.classList.remove('hidden');
-                }
-            }
-            pickupInput.addEventListener('blur', checkStep1);
-            dropoffInput.addEventListener('blur', checkStep1);
-            pickupInput.addEventListener('change', checkStep1);
-            dropoffInput.addEventListener('change', checkStep1);
-
-            vehicleType.addEventListener('change', () => {
-                step3.classList.remove('hidden');
-            });
-
-            weightCategory.addEventListener('change', () => {
-                step4.classList.remove('hidden');
-                if (typeof updateEstimateDisplay === 'function') updateEstimateDisplay(); 
-            });
-            
-            // Fallback so they don't get stuck if they don't change the default weight
-            weightCategory.addEventListener('click', () => {
-                step4.classList.remove('hidden');
-                if (typeof updateEstimateDisplay === 'function') updateEstimateDisplay(); 
-            });
-        });
-    </script>
-</body>
-</html>
+                    <label class="block text-[10px]
