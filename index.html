@@ -163,89 +163,92 @@
 
                 <!-- Booking Form -->
                 <form id="bookingForm" class="space-y-4">
-                    <!-- Pickup -->
-                    <div class="relative">
-                        <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
-                            <div class="w-2.5 h-2.5 rounded-full bg-orange-600 ring-4 ring-orange-100"></div>
+                    
+                    <!-- STEP 1: ROUTE -->
+                    <div>
+                        <div class="relative mb-3">
+                            <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
+                                <div class="w-2.5 h-2.5 rounded-full bg-orange-600 ring-4 ring-orange-100"></div>
+                            </div>
+                            <input type="text" id="pickup" required class="w-full pl-11 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 placeholder-slate-400" placeholder="Enter pickup address">
                         </div>
-                        <input type="text" id="pickup" required class="w-full pl-11 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 placeholder-slate-400" placeholder="Enter pickup address">
-                    </div>
-
-                    <!-- Dropoff -->
-                    <div class="relative">
-                        <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
-                            <div class="w-2.5 h-2.5 bg-slate-800"></div>
+                        <div class="relative">
+                            <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
+                                <div class="w-2.5 h-2.5 bg-slate-800"></div>
+                            </div>
+                            <input type="text" id="dropoff" required class="w-full pl-11 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 placeholder-slate-400" placeholder="Enter dropoff address">
                         </div>
-                        <input type="text" id="dropoff" required class="w-full pl-11 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 placeholder-slate-400" placeholder="Enter dropoff address">
                     </div>
 
-                    <!-- Operating Region / Zone Dropdown -->
-                    <div>
-                        <select id="bookingZone" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 appearance-none">
-                            <option value="East Rand">East Rand (Benoni, Boksburg, Germiston)</option>
-                            <option value="Johannesburg">Johannesburg & Surrounds</option>
-                            <option value="Pretoria">Pretoria / Tshwane</option>
-                            <option value="West Rand">West Rand (Roodepoort, Krugersdorp)</option>
-                            <option value="Vaal">Vaal Triangle (Vereeniging)</option>
-                        </select>
-                    </div>
-
-                    <!-- Vehicle Type -->
-                    <div>
-                        <select id="vehicleType" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 appearance-none">
-                            <option value="bakkie" selected>Light Bakkie (1-Ton)</option>
-                            <option value="closedbakkie">Canopy Bakkie (Protected)</option>
-                            <option value="panelvan">Panel Van</option>
-                            <option value="medtruck">Medium Truck (4-Ton)</option>
-                            <option value="8ton">8-Ton Heavy Truck (Box)</option>
-                            <option value="8tonside">8-Ton Open Side / Curtain</option>
-                            <option value="flatbed">Flatbed Truck (Machinery/Steel)</option>
-                            <option value="towtruck">Tow Truck / Breakdown Recovery</option>
-                        </select>
-                    </div>
-
-                    <!-- NEW: Weight Category -->
-                    <div>
-                        <select id="weightCategory" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 appearance-none">
-                            <option value="base" selected>Standard Load (0 - 100 kg) - Included</option>
-                            <option value="medium">Medium Load (101 - 300 kg) + R150</option>
-                            <option value="heavy">Heavy Load (301 - 800 kg) + R350</option>
-                            <option value="bulk">Commercial Bulk (801+ kg) + R600</option>
-                        </select>
-                    </div>
-
-                    <!-- Phone & Assistants -->
-                    <div class="grid grid-cols-2 gap-3">
+                    <!-- STEP 2: VEHICLE & ZONE (Hidden initially) -->
+                    <div id="step2" class="hidden space-y-4 pt-4 border-t border-slate-100">
                         <div>
-                            <input type="tel" id="phone" required maxlength="10" placeholder="Phone (082...)" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 placeholder-slate-400">
+                            <select id="bookingZone" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 appearance-none">
+                                <option value="East Rand">East Rand (Benoni, Boksburg, Germiston)</option>
+                                <option value="Johannesburg">Johannesburg & Surrounds</option>
+                                <option value="Pretoria">Pretoria / Tshwane</option>
+                                <option value="West Rand">West Rand (Roodepoort, Krugersdorp)</option>
+                                <option value="Vaal">Vaal Triangle (Vereeniging)</option>
+                            </select>
                         </div>
                         <div>
-                            <input type="number" id="assistantCount" min="0" max="10" value="0" placeholder="Helpers (R200)" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900">
+                            <select id="vehicleType" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 appearance-none">
+                                <option value="bakkie" selected>Light Bakkie (1-Ton)</option>
+                                <option value="closedbakkie">Canopy Bakkie (Protected)</option>
+                                <option value="panelvan">Panel Van</option>
+                                <option value="medtruck">Medium Truck (4-Ton)</option>
+                                <option value="8ton">8-Ton Heavy Truck (Box)</option>
+                                <option value="8tonside">8-Ton Open Side / Curtain</option>
+                                <option value="flatbed">Flatbed Truck (Machinery/Steel)</option>
+                                <option value="towtruck">Tow Truck / Breakdown Recovery</option>
+                            </select>
                         </div>
                     </div>
 
-                    <!-- Price Estimate (Hidden by default) -->
-                    <div id="priceEstimateContainer" class="hidden p-4 bg-orange-50 rounded-xl border border-orange-100 flex items-center justify-between mt-2">
+                    <!-- STEP 3: WEIGHT & HELPERS (Hidden initially) -->
+                    <div id="step3" class="hidden space-y-4 pt-4 border-t border-slate-100">
                         <div>
-                            <p class="text-[10px] text-orange-800 font-bold uppercase tracking-wider">Estimated Fare Quote</p>
-                            <p id="priceEstimate" class="text-3xl font-black text-orange-600 mt-0.5">R 0.00</p>
+                            <select id="weightCategory" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 appearance-none">
+                                <option value="base" selected>Standard Load (0 - 100 kg) - Included</option>
+                                <option value="medium">Medium Load (101 - 300 kg) + R150</option>
+                                <option value="heavy">Heavy Load (301 - 800 kg) + R350</option>
+                                <option value="bulk">Commercial Bulk (801+ kg) + R600</option>
+                            </select>
                         </div>
-                        <span class="text-[10px] text-slate-500 font-medium text-right leading-tight">Includes base distance, weight<br>& selected add-ons</span>
+                        <div>
+                            <input type="number" id="assistantCount" min="0" max="10" value="0" placeholder="Helpers / Loaders (R200 each)" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900">
+                        </div>
                     </div>
 
-                    <!-- SAFETY CHECKBOX -->
-                    <div class="flex items-start space-x-2 mt-4 mb-2">
-                        <input type="checkbox" id="safetyCheck" class="mt-1 w-4 h-4 text-orange-600 rounded focus:ring-orange-500 border-slate-300">
-                        <label for="safetyCheck" class="text-[11px] text-slate-500 leading-tight">
-                            I confirm that the details provided are accurate and I authorize KP Logistics to verify my identity.
-                        </label>
-                    </div>
+                    <!-- STEP 4: CONTACT & CHECKOUT (Hidden initially) -->
+                    <div id="step4" class="hidden space-y-4 pt-4 border-t border-slate-100">
+                        <div>
+                            <input type="tel" id="phone" required maxlength="10" placeholder="Phone Number (e.g. 0821234567)" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 placeholder-slate-400">
+                        </div>
 
-                    <!-- SUBMIT BUTTON -->
-                    <button type="submit" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-4 px-4 rounded-xl transition shadow-lg shadow-orange-600/30 flex items-center justify-center space-x-2 text-base mt-2">
-                        <span>Dispatch Driver</span>
-                        <i class="fa-solid fa-arrow-right text-sm"></i>
-                    </button>
+                        <!-- Price Estimate -->
+                        <div id="priceEstimateContainer" class="hidden p-4 bg-orange-50 rounded-xl border border-orange-100 flex items-center justify-between">
+                            <div>
+                                <p class="text-[10px] text-orange-800 font-bold uppercase tracking-wider">Estimated Fare Quote</p>
+                                <p id="priceEstimate" class="text-3xl font-black text-orange-600 mt-0.5">R 0.00</p>
+                            </div>
+                            <span class="text-[10px] text-slate-500 font-medium text-right leading-tight">Includes base distance, weight<br>& selected add-ons</span>
+                        </div>
+
+                        <!-- Safety Check -->
+                        <div class="flex items-start space-x-2">
+                            <input type="checkbox" id="safetyCheck" class="mt-1 w-4 h-4 text-orange-600 rounded focus:ring-orange-500 border-slate-300">
+                            <label for="safetyCheck" class="text-[11px] text-slate-500 leading-tight">
+                                I confirm that the details provided are accurate and I authorize KP Logistics to verify my identity.
+                            </label>
+                        </div>
+
+                        <!-- SUBMIT BUTTON -->
+                        <button type="submit" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-4 px-4 rounded-xl transition shadow-lg shadow-orange-600/30 flex items-center justify-center space-x-2 text-base mt-2">
+                            <span>Dispatch Driver</span>
+                            <i class="fa-solid fa-arrow-right text-sm"></i>
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>
@@ -533,6 +536,42 @@
                 if (dropoffInput) new google.maps.places.Autocomplete(dropoffInput, options);
                 if (resellerAddressInput) new google.maps.places.Autocomplete(resellerAddressInput, options);
             }
+        });
+
+        // --- NEW: STEP-BY-STEP FORM REVEAL LOGIC ---
+        document.addEventListener('DOMContentLoaded', () => {
+            const pickupInput = document.getElementById('pickup');
+            const dropoffInput = document.getElementById('dropoff');
+            const step2 = document.getElementById('step2');
+            const vehicleType = document.getElementById('vehicleType');
+            const step3 = document.getElementById('step3');
+            const weightCategory = document.getElementById('weightCategory');
+            const step4 = document.getElementById('step4');
+
+            function checkStep1() {
+                if (pickupInput.value.trim() !== '' && dropoffInput.value.trim() !== '') {
+                    step2.classList.remove('hidden');
+                }
+            }
+            pickupInput.addEventListener('blur', checkStep1);
+            dropoffInput.addEventListener('blur', checkStep1);
+            pickupInput.addEventListener('change', checkStep1);
+            dropoffInput.addEventListener('change', checkStep1);
+
+            vehicleType.addEventListener('change', () => {
+                step3.classList.remove('hidden');
+            });
+
+            weightCategory.addEventListener('change', () => {
+                step4.classList.remove('hidden');
+                if (typeof updateEstimateDisplay === 'function') updateEstimateDisplay(); 
+            });
+            
+            // Fallback so they don't get stuck if they don't change the default weight
+            weightCategory.addEventListener('click', () => {
+                step4.classList.remove('hidden');
+                if (typeof updateEstimateDisplay === 'function') updateEstimateDisplay(); 
+            });
         });
     </script>
 </body>
