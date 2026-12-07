@@ -10,8 +10,7 @@ const firebaseConfig = {
     projectId: "kp-logistics-1a015",
     storageBucket: "kp-logistics-1a015.firebasestorage.app",
     messagingSenderId: "334125590321",
-    appId: "1:334125590321:web:2adf74f76c7a68c6ddb210",
-    measurementId: "G-DD5MCVTC81"
+    appId: "1:334125590321:web:2adf74f76c7a68c6ddb210"
 };
 
 const app = initializeApp(firebaseConfig);
@@ -20,120 +19,82 @@ const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 
 let currentUser = null;
-let bookingDataToResume = null; // Holds the form data while they log in
+let bookingDataToResume = null; 
+let calculatedDistanceKm = 15;
+let pickupLat = null, pickupLng = null;
 
-// DOM Elements
+// --- DOM ELEMENTS ---
 const loginModal = document.getElementById('loginModal');
 const userSessionBanner = document.getElementById('userSessionBanner');
 const userEmailDisplay = document.getElementById('userEmailDisplay');
 const modalGoogleBtn = document.getElementById('modalGoogleBtn');
+const bookingForm = document.getElementById('bookingForm');
 
-// --- AUTHENTICATION UI LOGIC ---
-function showLoginModal() {
-    if (loginModal) loginModal.classList.remove('hidden');
-}
-window.closeLoginModal = function() {
-    if (loginModal) loginModal.classList.add('hidden');
-}
+// --- AUTHENTICATION LOGIC ---
+function showLoginModal() { if (loginModal) loginModal.classList.remove('hidden'); }
+window.closeLoginModal = function() { if (loginModal) loginModal.classList.add('hidden'); }
+window.logoutUser = function() { signOut(auth); }
 
-window.logoutUser = function() {
-    signOut(auth);
-}
-
-// Handle Google Login Click
 if (modalGoogleBtn) {
     modalGoogleBtn.addEventListener('click', () => {
         signInWithPopup(auth, provider).catch((error) => {
-            console.error("Login failed:", error);
-            if (error.code === 'auth/unauthorized-domain') {
-                alert("Domain not authorized. Please add it in Firebase Console.");
-            } else if (error.code === 'auth/popup-closed-by-user') {
-                // User closed popup, do nothing
-            } else {
-                alert("Login failed. Please try again.");
-            }
+            if (error.code !== 'auth/popup-closed-by-user') alert("Login failed. Please try again.");
         });
     });
 }
 
-// Listen for Auth State Changes
 onAuthStateChanged(auth, (user) => {
     if (user) {
         currentUser = user;
         closeLoginModal();
-        
-        // Update UI
         if (userSessionBanner) userSessionBanner.style.display = 'flex';
         if (userEmailDisplay) userEmailDisplay.textContent = user.email;
 
-        // If they were trying to book, resume the booking now!
+        // Resume booking if they were in the middle of one
         if (bookingDataToResume) {
             processBooking(bookingDataToResume);
-            bookingDataToResume = null; // Clear it
+            bookingDataToResume = null; 
         }
-
     } else {
         currentUser = null;
-        // Update UI
         if (userSessionBanner) userSessionBanner.style.display = 'none';
     }
 });
 
-// South African market fuel benchmark rates
+// --- PRICING & ROUTE LOGIC ---
 const CURRENT_FUEL_PRICES = { petrol: 30.28, diesel: 33.29 };
-let calculatedDistanceKm = 15;
-let pickupLat = null;
-let pickupLng = null;
 
-// ─────────────────────────────────────────────────────────────
-// ROUTE DISTANCE CALCULATION
-// ─────────────────────────────────────────────────────────────
+// NEW: Weight Premiums
+const WEIGHT_PREMIUMS = {
+    'base': 0,       // 0 - 100 kg
+    'medium': 150,   // 101 - 300 kg
+    'heavy': 350,    // 301 - 800 kg
+    'bulk': 600      // 801+ kg
+};
+
 window.calculateRouteDistance = function () {
-    const pickupInput = document.getElementById('pickup');
-    const dropoffInput = document.getElementById('dropoff');
+    const pickup = document.getElementById('pickup').value;
+    const dropoff = document.getElementById('dropoff').value;
 
-    const pickup = pickupInput ? pickupInput.value : '';
-    const dropoff = dropoffInput ? dropoffInput.value : '';
-
-    if (!pickup || !dropoff) {
-        updateEstimateDisplay();
-        return;
-    }
-
-    if (typeof google === 'undefined' || !google.maps || !google.maps.DistanceMatrixService) {
-        updateEstimateDisplay();
-        return;
-    }
+    if (!pickup || !dropoff || typeof google === 'undefined') return;
 
     const service = new google.maps.DistanceMatrixService();
     service.getDistanceMatrix({
-        origins: [pickup],
-        destinations: [dropoff],
-        travelMode: 'DRIVING',
-        unitSystem: google.maps.UnitSystem.METRIC,
-        region: 'za'
+        origins: [pickup], destinations: [dropoff], travelMode: 'DRIVING', unitSystem: google.maps.UnitSystem.METRIC, region: 'za'
     }, (response, status) => {
         if (status === 'OK') {
             const results = response.rows[0]?.elements[0];
-            if (results && results.status === 'OK') {
-                calculatedDistanceKm = results.distance.value / 1000;
-            }
+            if (results && results.status === 'OK') calculatedDistanceKm = results.distance.value / 1000;
         }
         updateEstimateDisplay();
     });
 };
 
-// ─────────────────────────────────────────────────────────────
-// FARE CALCULATION ENGINE
-// ─────────────────────────────────────────────────────────────
 function calculateFinalFare() {
-    const vehicleTypeEl = document.getElementById('vehicleType');
-    const assistantCountEl = document.getElementById('assistantCount');
-
-    const vehicleType = vehicleTypeEl ? vehicleTypeEl.value : 'bakkie';
-    const assistantCount = assistantCountEl ? parseInt(assistantCountEl.value) || 0 : 0;
-    const loaderFee = assistantCount * 200;
-
+    const vehicleType = document.getElementById('vehicleType')?.value || 'bakkie';
+    const assistantCount = parseInt(document.getElementById('assistantCount')?.value) || 0;
+    const weightCategory = document.getElementById('weightCategory')?.value || 'base';
+    
     const basePrices = { bakkie: 350, closedbakkie: 400, panelvan: 520, medtruck: 890, "8ton": 2200, "8tonside": 2500, flatbed: 3000, towtruck: 1800 };
     const baseFee = basePrices[vehicleType] || 350;
 
@@ -141,13 +102,14 @@ function calculateFinalFare() {
         petrol: { bakkie: 0.11, closedbakkie: 0.12, panelvan: 0.13, medtruck: 0.21, "8ton": 0.35, "8tonside": 0.38, flatbed: 0.42, towtruck: 0.30 },
         diesel: { bakkie: 0.08, closedbakkie: 0.09, panelvan: 0.10, medtruck: 0.16, "8ton": 0.35, "8tonside": 0.38, flatbed: 0.42, towtruck: 0.30 }
     };
-
     const fuelType = ['8ton', '8tonside', 'flatbed', 'towtruck'].includes(vehicleType) ? 'diesel' : 'petrol';
-    const rate = consumptionRates[fuelType][vehicleType] || 0.11;
-    const activeFuelPrice = CURRENT_FUEL_PRICES[fuelType];
+    const estimatedFuelCost = calculatedDistanceKm * (consumptionRates[fuelType][vehicleType] || 0.11) * CURRENT_FUEL_PRICES[fuelType];
 
-    const estimatedFuelCost = calculatedDistanceKm * rate * activeFuelPrice;
-    const subtotal = baseFee + estimatedFuelCost + loaderFee;
+    // Additions
+    const weightFee = WEIGHT_PREMIUMS[weightCategory] || 0;
+    const loaderFee = assistantCount * 200;
+
+    const subtotal = baseFee + estimatedFuelCost + weightFee + loaderFee;
     const commission = subtotal * 0.12;
 
     return Math.round(subtotal + commission);
@@ -155,151 +117,124 @@ function calculateFinalFare() {
 
 function updateEstimateDisplay() {
     const priceEstimateEl = document.getElementById('priceEstimate');
-    if (!priceEstimateEl) return;
-    const finalFare = calculateFinalFare();
-    priceEstimateEl.innerText = `R ${finalFare}.00`;
-}
+    const priceContainer = document.getElementById('priceEstimateContainer');
+    const pickupInput = document.getElementById('pickup').value;
+    const dropoffInput = document.getElementById('dropoff').value;
 
-// ─────────────────────────────────────────────────────────────
-// POST-PAYMENT EXECUTION
-// ─────────────────────────────────────────────────────────────
-async function handleSuccessfulPaymentReturn(refCode) {
-    console.log(`Payment return for reference: ${refCode}`);
-    window.history.replaceState({}, document.title, window.location.pathname);
-    if (refCode) {
-        window.location.href = `/track.html?ref=${encodeURIComponent(refCode)}`;
+    if (!priceEstimateEl || !priceContainer) return;
+
+    // GLITCH FIX: Only show if both addresses are filled
+    if (!pickupInput || !dropoffInput) {
+        priceContainer.classList.add('hidden');
+        return;
     }
+
+    priceContainer.classList.remove('hidden');
+    priceEstimateEl.innerText = `R ${calculateFinalFare()}.00`;
 }
 
-// ─────────────────────────────────────────────────────────────
-// DOM READY
-// ─────────────────────────────────────────────────────────────
+// --- EVENT LISTENERS ---
 document.addEventListener('DOMContentLoaded', () => {
     const dropoffInput = document.getElementById('dropoff');
     const pickupInput = document.getElementById('pickup');
-    const vehicleTypeSelect = document.getElementById('vehicleType');
-    const assistantCountInput = document.getElementById('assistantCount');
-
+    
     if (dropoffInput) dropoffInput.addEventListener('blur', window.calculateRouteDistance);
     if (pickupInput) pickupInput.addEventListener('blur', window.calculateRouteDistance);
-    if (vehicleTypeSelect) vehicleTypeSelect.addEventListener('change', updateEstimateDisplay);
-    if (assistantCountInput) {
-        assistantCountInput.addEventListener('input', updateEstimateDisplay);
-        assistantCountInput.addEventListener('change', updateEstimateDisplay);
-    }
+    
+    // Listeners for price changing
+    document.getElementById('vehicleType')?.addEventListener('change', updateEstimateDisplay);
+    document.getElementById('assistantCount')?.addEventListener('input', updateEstimateDisplay);
+    document.getElementById('weightCategory')?.addEventListener('change', updateEstimateDisplay);
 
+    // Google Places
     if (typeof google !== 'undefined' && google.maps && google.maps.places) {
         const options = { componentRestrictions: { country: "za" } };
         if (pickupInput) {
             const autocomplete = new google.maps.places.Autocomplete(pickupInput, options);
             autocomplete.addListener('place_changed', () => {
                 const place = autocomplete.getPlace();
-                if (place.geometry && place.geometry.location) {
-                    pickupLat = place.geometry.location.lat();
-                    pickupLng = place.geometry.location.lng();
-                }
+                if (place.geometry) { pickupLat = place.geometry.location.lat(); pickupLng = place.geometry.location.lng(); }
+                window.calculateRouteDistance();
             });
         }
         if (dropoffInput) new google.maps.places.Autocomplete(dropoffInput, options);
     }
 
+    // Check for Yoco payment return
     const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get('payment') === 'success') {
-        const refCode = urlParams.get('ref');
-        handleSuccessfulPaymentReturn(refCode);
+    if (urlParams.get('payment') === 'success' && urlParams.get('ref')) {
+        window.location.href = `/track.html?ref=${encodeURIComponent(urlParams.get('ref'))}`;
     }
 });
 
-// ─────────────────────────────────────────────────────────────
-// FORM SUBMISSION & INTERCEPTION
-// ─────────────────────────────────────────────────────────────
-const bookingForm = document.getElementById('bookingForm');
+// --- FORM INTERCEPTION ---
 if (bookingForm) {
     bookingForm.addEventListener('submit', async (e) => {
         e.preventDefault();
 
-        const safetyCheck = document.getElementById('safetyCheck');
-        if (safetyCheck && !safetyCheck.checked) {
-            alert("Please confirm that your details are accurate to ensure driver safety.");
+        if (!document.getElementById('safetyCheck').checked) {
+            alert("Please confirm that your details are accurate.");
             return;
         }
 
-        // Gather form data
-        const pickup = document.getElementById('pickup').value;
-        const dropoff = document.getElementById('dropoff').value;
-        const zone = document.getElementById('bookingZone') ? document.getElementById('bookingZone').value : "East Rand";
-        const vehicleType = document.getElementById('vehicleType').value;
-        const phone = document.getElementById('phone').value;
-        const assistantInput = document.getElementById('assistantCount');
-        const assistantCount = assistantInput ? parseInt(assistantInput.value) || 0 : 0;
+        const data = {
+            pickup: document.getElementById('pickup').value,
+            dropoff: document.getElementById('dropoff').value,
+            zone: document.getElementById('bookingZone').value,
+            vehicleType: document.getElementById('vehicleType').value,
+            weightCategory: document.getElementById('weightCategory').value,
+            phone: document.getElementById('phone').value,
+            assistantCount: parseInt(document.getElementById('assistantCount').value) || 0
+        };
 
-        const data = { pickup, dropoff, zone, vehicleType, phone, assistantCount };
-
-        // 🛑 INTERCEPT: If not logged in, show modal and pause
+        // Intercept if not logged in
         if (!currentUser) {
-            bookingDataToResume = data; // Save data
-            showLoginModal();           // Show popup
-            return;                     // Stop submission
+            bookingDataToResume = data; 
+            showLoginModal();           
+            return;                     
         }
 
-        // If logged in, proceed
         processBooking(data);
     });
 }
 
-// ─────────────────────────────────────────────────────────────
-// CORE BOOKING PROCESS
-// ─────────────────────────────────────────────────────────────
+// --- BOOKING PROCESS ---
 async function processBooking(data) {
     const submitBtn = bookingForm.querySelector('button[type="submit"]');
-    if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.innerText = "Connecting to Yoco...";
-    }
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.innerText = "Connecting..."; }
 
-    const { pickup, dropoff, zone, vehicleType, phone, assistantCount } = data;
     const finalCalculatedFare = calculateFinalFare();
     const paymentReference = 'KP_PAY_' + Math.floor((Math.random() * 1000000) + 1);
-    const fareInCents = finalCalculatedFare * 100;
-    const loaderFee = assistantCount * 200;
-
+    
     try {
         const response = await fetch('/api/payments/yoco-initiate', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ amountInCents: fareInCents, bookingRef: paymentReference })
+            body: JSON.stringify({ amountInCents: finalCalculatedFare * 100, bookingRef: paymentReference })
         });
 
         const resData = await response.json();
 
         if (resData.redirectUrl) {
             await setDoc(doc(db, "bookings", paymentReference), {
-                pickup: pickup,
-                dropoff: dropoff,
-                zone: zone,
-                vehicleType: vehicleType,
-                phone: phone,
-                clientEmail: currentUser.email,           // From Google
-                clientName: currentUser.displayName,      // From Google
-                clientUid: currentUser.uid,               // From Google
-                assistantsRequested: assistantCount,
-                assistantFeeTotal: `R ${loaderFee}.00`,
+                ...data,
+                clientEmail: currentUser.email, 
+                clientName: currentUser.displayName || "Client", 
+                clientUid: currentUser.uid,
+                clientRating: 5.0, // Default rating
                 estimatedDistanceKm: `${calculatedDistanceKm.toFixed(1)} km`,
                 estimatedFare: `R ${finalCalculatedFare}.00`,
                 paymentReference: paymentReference,
                 status: "Pending Payment",
-                pickupLat: pickupLat,
-                pickupLng: pickupLng,
+                pickupLat: pickupLat, pickupLng: pickupLng,
                 createdAt: new Date()
             });
-
             window.location.href = resData.redirectUrl;
         } else {
             alert("Could not load Yoco gateway.");
             if (submitBtn) { submitBtn.disabled = false; submitBtn.innerText = "Dispatch Driver"; }
         }
     } catch (error) {
-        console.error("Yoco error:", error);
         alert("Error connecting to payment gateway.");
         if (submitBtn) { submitBtn.disabled = false; submitBtn.innerText = "Dispatch Driver"; }
     }
