@@ -204,6 +204,16 @@
                         </select>
                     </div>
 
+                    <!-- NEW: Weight Category -->
+                    <div>
+                        <select id="weightCategory" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 appearance-none">
+                            <option value="base" selected>Standard Load (0 - 100 kg) - Included</option>
+                            <option value="medium">Medium Load (101 - 300 kg) + R150</option>
+                            <option value="heavy">Heavy Load (301 - 800 kg) + R350</option>
+                            <option value="bulk">Commercial Bulk (801+ kg) + R600</option>
+                        </select>
+                    </div>
+
                     <!-- Phone & Assistants -->
                     <div class="grid grid-cols-2 gap-3">
                         <div>
@@ -214,13 +224,13 @@
                         </div>
                     </div>
 
-                    <!-- Price Estimate -->
-                    <div class="p-4 bg-orange-50 rounded-xl border border-orange-100 flex items-center justify-between mt-2">
+                    <!-- Price Estimate (Hidden by default) -->
+                    <div id="priceEstimateContainer" class="hidden p-4 bg-orange-50 rounded-xl border border-orange-100 flex items-center justify-between mt-2">
                         <div>
                             <p class="text-[10px] text-orange-800 font-bold uppercase tracking-wider">Estimated Fare Quote</p>
-                            <p id="priceEstimate" class="text-3xl font-black text-orange-600 mt-0.5">R 350.00</p>
+                            <p id="priceEstimate" class="text-3xl font-black text-orange-600 mt-0.5">R 0.00</p>
                         </div>
-                        <span class="text-[10px] text-slate-500 font-medium text-right leading-tight">Includes base distance<br>& selected add-ons</span>
+                        <span class="text-[10px] text-slate-500 font-medium text-right leading-tight">Includes base distance, weight<br>& selected add-ons</span>
                     </div>
 
                     <!-- SAFETY CHECKBOX -->
@@ -461,69 +471,3 @@
                     KP
                 </div>
                 <h2 class="text-2xl font-black text-slate-900 tracking-tight">Almost there!</h2>
-                <p class="text-sm text-slate-500 mt-1 font-medium">Sign in to verify your identity and dispatch a driver.</p>
-            </div>
-
-            <div class="space-y-3">
-                <button type="button" id="modalGoogleBtn" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 px-4 rounded-xl transition flex items-center justify-center space-x-2">
-                    <i class="fa-brands fa-google text-base"></i> <span>Continue with Google</span>
-                </button>
-                <button type="button" class="w-full bg-black hover:bg-gray-800 text-white font-bold py-3.5 px-4 rounded-xl transition flex items-center justify-center space-x-2">
-                    <i class="fa-brands fa-apple text-lg"></i> <span>Continue with Apple</span>
-                </button>
-                <button type="button" class="w-full bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold py-3.5 px-4 rounded-xl transition flex items-center justify-center space-x-2">
-                    <i class="fa-solid fa-phone text-base text-emerald-500"></i> <span>Continue with Phone</span>
-                </button>
-            </div>
-
-            <div class="text-center pt-2">
-                <button onclick="closeLoginModal()" class="text-xs text-slate-500 font-bold hover:text-orange-500">Cancel</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Firebase Connection Script -->
-    <script type="module" src="app.js"></script>
-    
-    <script>
-        // PWA Install Prompt Handler
-        let deferredPrompt;
-        const installBtn = document.getElementById('installAppBtn');
-        
-        if (installBtn) {
-            window.addEventListener('beforeinstallprompt', (e) => {
-                e.preventDefault();
-                deferredPrompt = e;
-                installBtn.classList.remove('hidden');
-                installBtn.classList.add('flex');
-            });
-
-            installBtn.addEventListener('click', async () => {
-                if (!deferredPrompt) return;
-                deferredPrompt.prompt();
-                const { outcome } = await deferredPrompt.userChoice;
-                if (outcome === 'accepted') {
-                    console.log('User accepted the install prompt');
-                }
-                deferredPrompt = null;
-                installBtn.classList.add('hidden');
-                installBtn.classList.remove('flex');
-            });
-        }
-
-        // Initialize Google Places Autocomplete restricted to South Africa
-        window.addEventListener('load', function() {
-            const pickupInput = document.getElementById('pickup');
-            const dropoffInput = document.getElementById('dropoff');
-            const resellerAddressInput = document.getElementById('resellerAddress');
-            const options = { componentRestrictions: { country: "za" } };
-            
-            if (typeof google !== 'undefined' && google.maps && google.maps.places) {
-                if (pickupInput) new google.maps.places.Autocomplete(pickupInput, options);
-                if (dropoffInput) new google.maps.places.Autocomplete(dropoffInput, options);
-                if (resellerAddressInput) new google.maps.places.Autocomplete(resellerAddressInput, options);
-            }
-        });
-    </script>
-</body>
-</html>
