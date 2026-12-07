@@ -64,13 +64,23 @@ onAuthStateChanged(auth, (user) => {
 // --- PRICING & ROUTE LOGIC ---
 const CURRENT_FUEL_PRICES = { petrol: 30.28, diesel: 33.29 };
 
-// NEW: Weight Premiums
 const WEIGHT_PREMIUMS = {
     'base': 0,       // 0 - 100 kg
     'medium': 150,   // 101 - 300 kg
     'heavy': 350,    // 301 - 800 kg
     'bulk': 600      // 801+ kg
 };
+
+// NEW: Helper functions to read the selected radio buttons
+function getSelectedVehicle() {
+    const selected = document.querySelector('input[name="vehicleType"]:checked');
+    return selected ? selected.value : 'bakkie';
+}
+
+function getSelectedWeight() {
+    const selected = document.querySelector('input[name="weightCategory"]:checked');
+    return selected ? selected.value : 'base';
+}
 
 window.calculateRouteDistance = function () {
     const pickup = document.getElementById('pickup').value;
@@ -91,9 +101,10 @@ window.calculateRouteDistance = function () {
 };
 
 function calculateFinalFare() {
-    const vehicleType = document.getElementById('vehicleType')?.value || 'bakkie';
+    // Use the new helper functions
+    const vehicleType = getSelectedVehicle();
+    const weightCategory = getSelectedWeight();
     const assistantCount = parseInt(document.getElementById('assistantCount')?.value) || 0;
-    const weightCategory = document.getElementById('weightCategory')?.value || 'base';
     
     const basePrices = { bakkie: 350, closedbakkie: 400, panelvan: 520, medtruck: 890, "8ton": 2200, "8tonside": 2500, flatbed: 3000, towtruck: 1800 };
     const baseFee = basePrices[vehicleType] || 350;
@@ -105,7 +116,6 @@ function calculateFinalFare() {
     const fuelType = ['8ton', '8tonside', 'flatbed', 'towtruck'].includes(vehicleType) ? 'diesel' : 'petrol';
     const estimatedFuelCost = calculatedDistanceKm * (consumptionRates[fuelType][vehicleType] || 0.11) * CURRENT_FUEL_PRICES[fuelType];
 
-    // Additions
     const weightFee = WEIGHT_PREMIUMS[weightCategory] || 0;
     const loaderFee = assistantCount * 200;
 
@@ -123,7 +133,6 @@ function updateEstimateDisplay() {
 
     if (!priceEstimateEl || !priceContainer) return;
 
-    // GLITCH FIX: Only show if both addresses are filled
     if (!pickupInput || !dropoffInput) {
         priceContainer.classList.add('hidden');
         return;
@@ -141,10 +150,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (dropoffInput) dropoffInput.addEventListener('blur', window.calculateRouteDistance);
     if (pickupInput) pickupInput.addEventListener('blur', window.calculateRouteDistance);
     
-    // Listeners for price changing
-    document.getElementById('vehicleType')?.addEventListener('change', updateEstimateDisplay);
+    // Listeners for price changing (using the radio inputs)
+    document.querySelectorAll('input[name="vehicleType"]').forEach(radio => {
+        radio.addEventListener('change', updateEstimateDisplay);
+    });
+    document.querySelectorAll('input[name="weightCategory"]').forEach(radio => {
+        radio.addEventListener('change', updateEstimateDisplay);
+    });
     document.getElementById('assistantCount')?.addEventListener('input', updateEstimateDisplay);
-    document.getElementById('weightCategory')?.addEventListener('change', updateEstimateDisplay);
 
     // Google Places
     if (typeof google !== 'undefined' && google.maps && google.maps.places) {
@@ -181,8 +194,8 @@ if (bookingForm) {
             pickup: document.getElementById('pickup').value,
             dropoff: document.getElementById('dropoff').value,
             zone: document.getElementById('bookingZone').value,
-            vehicleType: document.getElementById('vehicleType').value,
-            weightCategory: document.getElementById('weightCategory').value,
+            vehicleType: getSelectedVehicle(),     // Fixed
+            weightCategory: getSelectedWeight(),   // Fixed
             phone: document.getElementById('phone').value,
             assistantCount: parseInt(document.getElementById('assistantCount').value) || 0
         };
@@ -221,7 +234,7 @@ async function processBooking(data) {
                 clientEmail: currentUser.email, 
                 clientName: currentUser.displayName || "Client", 
                 clientUid: currentUser.uid,
-                clientRating: 5.0, // Default rating
+                clientRating: 5.0,
                 estimatedDistanceKm: `${calculatedDistanceKm.toFixed(1)} km`,
                 estimatedFare: `R ${finalCalculatedFare}.00`,
                 paymentReference: paymentReference,
