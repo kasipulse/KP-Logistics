@@ -59,9 +59,9 @@
     }
     </script>
     
-    <!-- Custom App Favicon & PWA Manifest -->
-    <link rel="icon" type="image/png" href="logo.png">
-    <link rel="apple-touch-icon" href="logo.png">
+    <!-- 🟢 FIXED: SVG Logo embedded directly, no image file needed -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='80' fill='%230f172a'/%3E%3Ctext x='50%25' y='54%25' font-family='Arial, sans-serif' font-weight='900' font-size='220' fill='%23f97316' text-anchor='middle' dominant-baseline='middle'%3EKP%3C/text%3E%3C/svg%3E">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='80' fill='%230f172a'/%3E%3Ctext x='50%25' y='54%25' font-family='Arial, sans-serif' font-weight='900' font-size='220' fill='%23f97316' text-anchor='middle' dominant-baseline='middle'%3EKP%3C/text%3E%3C/svg%3E">
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0f172a">
 
@@ -82,7 +82,8 @@
                 </div>
                 <div>
                     <h1 class="text-sm font-extrabold tracking-wider uppercase leading-none text-white">KP Logistics</h1>
-                    <span class="text-[9px] text-orange-400 font-semibold uppercase tracking-widest block mt-0.5">Client Portal</span>
+                    <!-- 🟢 FIXED: Changed to "Book a Truck" for consistency -->
+                    <span class="text-[9px] text-orange-400 font-semibold uppercase tracking-widest block mt-0.5">Book a Truck</span>
                 </div>
             </div>
             <nav class="hidden md:flex items-center space-x-6 text-xs font-semibold tracking-wide uppercase">
