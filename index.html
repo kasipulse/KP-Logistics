@@ -293,13 +293,13 @@
                             <input type="tel" id="phone" required maxlength="10" placeholder="Phone Number (e.g. 0821234567)" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900 placeholder-slate-400">
                         </div>
 
-                        <!-- Price Estimate -->
-                        <div id="priceEstimateContainer" class="hidden p-4 bg-orange-50 rounded-xl border border-orange-100 flex items-center justify-between">
+                        <!-- Price Estimate (Fixed Mobile Layout) -->
+                        <div id="priceEstimateContainer" class="hidden p-4 bg-orange-50 rounded-xl border border-orange-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
                             <div>
                                 <p class="text-[10px] text-orange-800 font-bold uppercase tracking-wider">Estimated Fare Quote</p>
-                                <p id="priceEstimate" class="text-3xl font-black text-orange-600 mt-0.5">R 0.00</p>
+                                <p id="priceEstimate" class="text-3xl font-black text-orange-600 mt-0.5 whitespace-nowrap">R 0.00</p>
                             </div>
-                            <span class="text-[10px] text-slate-500 font-medium text-right leading-tight">Includes base distance, weight<br>& selected add-ons</span>
+                            <span class="hidden sm:block text-[10px] text-slate-500 font-medium text-right leading-tight">Includes base distance, weight<br>& selected add-ons</span>
                         </div>
 
                         <!-- Safety Check -->
