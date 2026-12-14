@@ -1,7 +1,7 @@
 // Import Firebase SDKs
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-import { getAuth, GoogleAuthProvider, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyABtMzUk8hZ0fJgPG3Osz2lQ64RkmBS3kw",
@@ -23,7 +23,7 @@ window.addEventListener("unhandledrejection", (event) => {
 });
 
 let currentUser = null;
-let bookingDataToResume = null; 
+let bookingDataToResume = null;
 let calculatedDistanceKm = 15;
 let pickupLat = null, pickupLng = null;
 
@@ -34,29 +34,37 @@ const modalGoogleBtn = document.getElementById('modalGoogleBtn');
 const bookingForm = document.getElementById('bookingForm');
 
 function showLoginModal() { if (loginModal) loginModal.classList.remove('hidden'); }
-window.closeLoginModal = function() { if (loginModal) loginModal.classList.add('hidden'); }
-window.logoutUser = function() { signOut(auth); };
+window.closeLoginModal = function () { if (loginModal) loginModal.classList.add('hidden'); }
+window.logoutUser = function () { signOut(auth); };
 
-// 1. Handle Google redirect result
-getRedirectResult(auth)
-    .then((result) => {
-        if (result && result.user) {
-            console.log("Google redirect login success:", result.user.email);
-        }
-    })
-    .catch((error) => {
-        console.error("Google redirect login error:", error);
-        alert("Google login failed: " + error.message);
-    });
-
-// 2. Login button triggers redirect
+// --- LOGIN BUTTON (POPUP) ---
 if (modalGoogleBtn) {
     modalGoogleBtn.addEventListener('click', () => {
-        signInWithRedirect(auth, provider);
+        signInWithPopup(auth, provider)
+            .then((result) => {
+                console.log("Popup login success:", result.user.email);
+            })
+            .catch((error) => {
+                console.error("Popup login error:", error);
+
+                if (error.code === 'auth/popup-closed-by-user' ||
+                    error.code === 'auth/cancelled-popup-request') {
+                    // User closed popup — silent
+                    return;
+                }
+
+                if (error.code === 'auth/popup-blocked') {
+                    alert("Your browser blocked the login popup. Please allow popups for this site and try again.");
+                } else if (error.code === 'auth/unauthorized-domain') {
+                    alert("This domain is not authorized for Google login. Please contact support.");
+                } else {
+                    alert("Google login failed: " + error.message);
+                }
+            });
     });
 }
 
-// 3. Auth state listener
+// --- AUTH STATE ---
 onAuthStateChanged(auth, (user) => {
     if (user) {
         currentUser = user;
@@ -64,26 +72,22 @@ onAuthStateChanged(auth, (user) => {
         if (userSessionBanner) userSessionBanner.style.display = 'flex';
         if (userEmailDisplay) userEmailDisplay.textContent = user.email;
 
-        // 🔧 FIX: Use localStorage instead of sessionStorage (survives mobile redirect)
         const savedBooking = localStorage.getItem('pendingBooking');
         if (savedBooking) {
             const parsed = JSON.parse(savedBooking);
             localStorage.removeItem('pendingBooking');
-            
-            // Wait a tiny moment to ensure DOM & pricing are ready
+
             setTimeout(() => {
-                // Re-populate form values before calling processBooking
                 try {
                     document.getElementById('pickup').value = parsed.pickup || '';
                     document.getElementById('dropoff').value = parsed.dropoff || '';
                     document.getElementById('bookingZone').value = parsed.zone || 'East Rand';
                     document.getElementById('phone').value = parsed.phone || '';
                     document.getElementById('assistantCount').value = parsed.assistantCount || 0;
-                    
-                    // Set the correct radio buttons
+
                     const vRadio = document.querySelector(`input[name="vehicleType"][value="${parsed.vehicleType}"]`);
                     if (vRadio) vRadio.checked = true;
-                    
+
                     const wRadio = document.querySelector(`input[name="weightCategory"][value="${parsed.weightCategory}"]`);
                     if (wRadio) wRadio.checked = true;
 
@@ -94,7 +98,7 @@ onAuthStateChanged(auth, (user) => {
             }, 300);
         } else if (bookingDataToResume) {
             processBooking(bookingDataToResume);
-            bookingDataToResume = null; 
+            bookingDataToResume = null;
         }
     } else {
         currentUser = null;
@@ -102,9 +106,9 @@ onAuthStateChanged(auth, (user) => {
     }
 });
 
-// --- PRICING & ROUTE LOGIC ---
+// --- PRICING & ROUTE ---
 const CURRENT_FUEL_PRICES = { petrol: 30.28, diesel: 33.29 };
-const WEIGHT_PREMIUMS = { 'base': 0, 'medium': 150, 'heavy': 350, 'bulk': 600 };
+const WEIGHT_PREMIUMS = { base: 0, medium: 150, heavy: 350, bulk: 600 };
 
 function getSelectedVehicle() {
     const selected = document.querySelector('input[name="vehicleType"]:checked');
@@ -122,7 +126,8 @@ window.calculateRouteDistance = function () {
 
     const service = new google.maps.DistanceMatrixService();
     service.getDistanceMatrix({
-        origins: [pickup], destinations: [dropoff], travelMode: 'DRIVING', unitSystem: google.maps.UnitSystem.METRIC, region: 'za'
+        origins: [pickup], destinations: [dropoff], travelMode: 'DRIVING',
+        unitSystem: google.maps.UnitSystem.METRIC, region: 'za'
     }, (response, status) => {
         if (status === 'OK') {
             const results = response.rows[0]?.elements[0];
@@ -136,7 +141,7 @@ function calculateFinalFare() {
     const vehicleType = getSelectedVehicle();
     const weightCategory = getSelectedWeight();
     const assistantCount = parseInt(document.getElementById('assistantCount')?.value) || 0;
-    
+
     const basePrices = { bakkie: 350, closedbakkie: 400, panelvan: 520, medtruck: 890, "8ton": 2200, "8tonside": 2500, flatbed: 3000, towtruck: 1800 };
     const baseFee = basePrices[vehicleType] || 350;
 
@@ -170,13 +175,14 @@ function updateEstimateDisplay() {
     priceEstimateEl.innerText = `R ${calculateFinalFare()}.00`;
 }
 
+// --- DOM READY ---
 document.addEventListener('DOMContentLoaded', () => {
     const dropoffInput = document.getElementById('dropoff');
     const pickupInput = document.getElementById('pickup');
-    
+
     if (dropoffInput) dropoffInput.addEventListener('blur', window.calculateRouteDistance);
     if (pickupInput) pickupInput.addEventListener('blur', window.calculateRouteDistance);
-    
+
     document.querySelectorAll('input[name="vehicleType"]').forEach(radio => {
         radio.addEventListener('change', updateEstimateDisplay);
     });
@@ -204,9 +210,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
+// --- FORM INTERCEPTION ---
 if (bookingForm) {
     bookingForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+
         if (!document.getElementById('safetyCheck').checked) {
             alert("Please confirm that your details are accurate.");
             return;
@@ -223,23 +231,24 @@ if (bookingForm) {
         };
 
         if (!currentUser) {
-            bookingDataToResume = data; 
-            // 🔧 FIX: Use localStorage (survives mobile redirects)
+            bookingDataToResume = data;
             localStorage.setItem('pendingBooking', JSON.stringify(data));
-            showLoginModal();           
-            return;                     
+            showLoginModal();
+            return;
         }
+
         processBooking(data);
     });
 }
 
+// --- BOOKING PROCESS ---
 async function processBooking(data) {
     const submitBtn = bookingForm.querySelector('button[type="submit"]');
     if (submitBtn) { submitBtn.disabled = true; submitBtn.innerText = "Connecting..."; }
 
     const finalCalculatedFare = calculateFinalFare();
     const paymentReference = 'KP_PAY_' + Math.floor((Math.random() * 1000000) + 1);
-    
+
     try {
         const response = await fetch('/api/payments/yoco-initiate', {
             method: 'POST',
@@ -252,8 +261,8 @@ async function processBooking(data) {
         if (resData.redirectUrl) {
             await setDoc(doc(db, "bookings", paymentReference), {
                 ...data,
-                clientEmail: currentUser.email, 
-                clientName: currentUser.displayName || "Client", 
+                clientEmail: currentUser.email,
+                clientName: currentUser.displayName || "Client",
                 clientUid: currentUser.uid,
                 clientRating: 5.0,
                 estimatedDistanceKm: `${calculatedDistanceKm.toFixed(1)} km`,
