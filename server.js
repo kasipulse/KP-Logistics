@@ -41,19 +41,17 @@ const db = admin.firestore();
 // SMS CONFIG (SMSMessenger)
 // ─────────────────────────────────────────────────────────────
 const SMS_BASE = 'https://sms1.smsmessenger.co.za/app/api/rest/v1';
-const SMS_API_TOKEN = process.env.SMS_API_TOKEN;       // Your SMSMessenger API key
-const SMS_API_EMAIL = process.env.SMS_API_EMAIL;       // Your SMSMessenger account email
+const SMS_API_TOKEN = process.env.SMS_API_TOKEN;
+const SMS_API_EMAIL = process.env.SMS_API_EMAIL;
 
-// Normalise any SA phone input to 27xxxxxxxxx
 function normalisePhone(raw) {
   let phone = String(raw || '').replace(/\s+/g, '').replace('+', '');
   if (phone.startsWith('0')) phone = '27' + phone.slice(1);
   return phone;
 }
 
-// Helper: Calculate distance between two coordinates in KM (Haversine)
 function getDistanceFromLatLonInKm(lat1, lon1, lat2, lon2) {
-  const R = 6371; // Radius of the earth in km
+  const R = 6371;
   const dLat = (lat2 - lat1) * (Math.PI / 180);
   const dLon = (lon2 - lon1) * (Math.PI / 180);
   const a = 
@@ -86,7 +84,6 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
       return res.status(400).send('Missing webhook headers');
     }
 
-    // Replay protection: 3 minutes
     const ts = Number(webhookTimestamp);
     if (!Number.isInteger(ts) || Math.abs(Date.now() / 1000 - ts) > 180) {
       return res.status(400).send('Timestamp outside tolerance');
@@ -131,9 +128,6 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
 
       console.log(`[Yoco] Payment confirmed for booking: ${bookingRef}`);
 
-      // ───────────────────────────────────────────────────────
-      // Post-payment: mark paid, auto-dispatch driver, send SMS
-      // ───────────────────────────────────────────────────────
       try {
         const snap = await db
           .collection('bookings')
@@ -150,7 +144,6 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
         const booking = bookingDoc.data();
         const bookingId = bookingDoc.id;
 
-        // 1) Mark booking paid
         await bookingDoc.ref.set(
           {
             status: 'Paid',
@@ -159,7 +152,6 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
           { merge: true }
         );
 
-        // 2) DISPATCH LOGIC: Find an available driver in the same zone & vehicle
         console.log(`[Dispatch] Searching for driver... Zone: ${booking.zone}, Vehicle: ${booking.vehicleType}`);
         
         const driversSnap = await db.collection('drivers')
@@ -174,23 +166,16 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
         if (!driversSnap.empty) {
           driversSnap.forEach(doc => {
             const d = doc.data();
-            // If you add lat/lng to the booking later, use this:
-            // if (booking.lat && booking.lng && d.lat && d.lng) {
-            //   const dist = getDistanceFromLatLonInKm(booking.lat, booking.lng, d.lat, d.lng);
-            //   if (dist < shortestDistance) { shortestDistance = dist; assignedDriver = { id: doc.id, ...d }; }
-            // } else {
               if (!assignedDriver) assignedDriver = { id: doc.id, ...d };
-            // }
           });
         }
 
-        let driverPhone = "0658177124"; // Fallback admin phone if no driver found
+        let driverPhone = "0658177124";
 
         if (assignedDriver) {
           console.log(`[Dispatch] Assigned to driver: ${assignedDriver.name} (${assignedDriver.phone})`);
           driverPhone = assignedDriver.phone;
 
-          // 3) Auto-assign the driver to the booking
           await bookingDoc.ref.update({
             status: 'Assigned',
             driverId: assignedDriver.id,
@@ -200,7 +185,6 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
             assignedAt: admin.firestore.FieldValue.serverTimestamp()
           });
 
-          // 4) Mark driver as busy so they don't get double-booked
           await db.collection('drivers').doc(assignedDriver.id).update({
             status: 'busy'
           });
@@ -208,7 +192,6 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
           console.log(`[Dispatch] No available driver found. Alerting admin.`);
         }
 
-        // 5) Build SMS bodies
         const customerMsg =
           `KP-Logistics: Paid! Ref: ${bookingRef}. ` +
           `From: ${booking.pickup} To: ${booking.dropoff} ` +
@@ -223,13 +206,11 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
           `Client:${booking.phone}. Fare:${booking.estimatedFare}. ` +
           `Open: kplogistics.online/driver-update.html?ref=${bookingId}`;
 
-        // 6) Fire customer + driver SMS in parallel
         await Promise.allSettled([
           sendSmsInternal(booking.phone, customerMsg, bookingId, 'customer'),
           sendSmsInternal(driverPhone, driverMsg, bookingId, 'driver'),
         ]);
 
-        // 7) Fire confirmation email (best-effort)
         if (booking.clientEmail) {
           sendConfirmationEmail(booking.clientEmail, {
             paymentReference: bookingRef,
@@ -334,7 +315,6 @@ app.post('/api/bookings/confirm', async (req, res) => {
   }
 });
 
-// Helper: send confirmation email (reused by Yoco webhook)
 async function sendConfirmationEmail(clientEmail, bookingData) {
   const mailOptions = {
     from: '"KP Logistics Dispatch" <support@kplogistics.online>',
@@ -362,7 +342,7 @@ async function sendConfirmationEmail(clientEmail, bookingData) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 7. SMS SEND — using SMSMessenger's documented endpoint
+// 7. SMS SEND
 // ─────────────────────────────────────────────────────────────
 async function sendSmsInternal(recipientNumber, message, bookingRef, kind) {
   const phone = normalisePhone(recipientNumber);
@@ -439,7 +419,6 @@ async function sendSmsInternal(recipientNumber, message, bookingRef, kind) {
   }
 }
 
-// Public SMS endpoint (for manual re-sends / testing)
 app.post('/api/sms/send', async (req, res) => {
   const { recipientNumber, message, bookingRef, kind } = req.body;
 
@@ -453,15 +432,12 @@ app.post('/api/sms/send', async (req, res) => {
 
 // ─────────────────────────────────────────────────────────────
 // 8. SMS DELIVERY REPORT WEBHOOK
-// Register in SMSMessenger: https://YOUR-RENDER-APP.onrender.com/api/sms/dlr
 // ─────────────────────────────────────────────────────────────
 app.all('/api/sms/dlr', async (req, res) => {
-  // Ack immediately — gateways retry on non-2xx
   res.status(200).send('OK');
 
   try {
     const payload = req.method === 'GET' ? req.query : req.body;
-
     console.log('RAW DLR WEBHOOK:', JSON.stringify(payload));
 
     const messageId = payload.messageId || payload.message_id || payload.id || null;
@@ -480,7 +456,6 @@ app.all('/api/sms/dlr', async (req, res) => {
       return;
     }
 
-    // Find the booking that owns this SMS
     let bookingRef = null;
 
     if (messageId) {
@@ -541,6 +516,21 @@ app.all('/api/sms/dlr', async (req, res) => {
   } catch (err) {
     console.error('DLR processing error:', err);
   }
+});
+
+// ─────────────────────────────────────────────────────────────
+// 🟢 NEW: FIREBASE AUTH PROXY (Fixes silent login failure)
+// ─────────────────────────────────────────────────────────────
+// Proxy Firebase Auth helper requests to Firebase
+app.use('/__/auth', (req, res) => {
+  const firebaseAuthUrl = `https://kp-logistics-1a015.firebaseapp.com/__/auth${req.url}`;
+  res.redirect(307, firebaseAuthUrl);
+});
+
+// Proxy Firebase init.json requests
+app.use('/__/firebase', (req, res) => {
+  const firebaseConfigUrl = `https://kp-logistics-1a015.firebaseapp.com/__/firebase${req.url}`;
+  res.redirect(307, firebaseConfigUrl);
 });
 
 // ─────────────────────────────────────────────────────────────
