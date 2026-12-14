@@ -1,7 +1,7 @@
 // Import Firebase SDKs
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
 // Firebase Configuration
 const firebaseConfig = {
@@ -18,6 +18,12 @@ const db = getFirestore(app);
 const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 
+// Global error catcher so nothing fails silently
+window.addEventListener("unhandledrejection", (event) => {
+    console.error("UNHANDLED PROMISE REJECTION:", event.reason);
+    alert("Something failed: " + (event.reason?.message || event.reason));
+});
+
 let currentUser = null;
 let bookingDataToResume = null; 
 let calculatedDistanceKm = 15;
@@ -33,16 +39,28 @@ const bookingForm = document.getElementById('bookingForm');
 // --- AUTHENTICATION LOGIC ---
 function showLoginModal() { if (loginModal) loginModal.classList.remove('hidden'); }
 window.closeLoginModal = function() { if (loginModal) loginModal.classList.add('hidden'); }
-window.logoutUser = function() { signOut(auth); }
+window.logoutUser = function() { signOut(auth); };
 
+// 1. Handle the redirect result when coming back from Google
+getRedirectResult(auth)
+    .then((result) => {
+        if (result && result.user) {
+            console.log("Google redirect login success:", result.user.email);
+        }
+    })
+    .catch((error) => {
+        console.error("Google redirect login error:", error);
+        alert("Google login failed: " + error.message);
+    });
+
+// 2. Login button triggers redirect (not popup)
 if (modalGoogleBtn) {
     modalGoogleBtn.addEventListener('click', () => {
-        signInWithPopup(auth, provider).catch((error) => {
-            if (error.code !== 'auth/popup-closed-by-user') alert("Login failed. Please try again.");
-        });
+        signInWithRedirect(auth, provider);
     });
 }
 
+// 3. Auth state listener
 onAuthStateChanged(auth, (user) => {
     if (user) {
         currentUser = user;
@@ -50,8 +68,15 @@ onAuthStateChanged(auth, (user) => {
         if (userSessionBanner) userSessionBanner.style.display = 'flex';
         if (userEmailDisplay) userEmailDisplay.textContent = user.email;
 
-        // Resume booking if they were in the middle of one
-        if (bookingDataToResume) {
+        // Check if we have a saved booking in sessionStorage (survives redirect)
+        const savedBooking = sessionStorage.getItem('pendingBooking');
+        if (savedBooking) {
+            const parsed = JSON.parse(savedBooking);
+            sessionStorage.removeItem('pendingBooking');
+            processBooking(parsed);
+        } 
+        // Or if it was held in memory
+        else if (bookingDataToResume) {
             processBooking(bookingDataToResume);
             bookingDataToResume = null; 
         }
@@ -71,7 +96,6 @@ const WEIGHT_PREMIUMS = {
     'bulk': 600      // 801+ kg
 };
 
-// NEW: Helper functions to read the selected radio buttons
 function getSelectedVehicle() {
     const selected = document.querySelector('input[name="vehicleType"]:checked');
     return selected ? selected.value : 'bakkie';
@@ -101,7 +125,6 @@ window.calculateRouteDistance = function () {
 };
 
 function calculateFinalFare() {
-    // Use the new helper functions
     const vehicleType = getSelectedVehicle();
     const weightCategory = getSelectedWeight();
     const assistantCount = parseInt(document.getElementById('assistantCount')?.value) || 0;
@@ -150,7 +173,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (dropoffInput) dropoffInput.addEventListener('blur', window.calculateRouteDistance);
     if (pickupInput) pickupInput.addEventListener('blur', window.calculateRouteDistance);
     
-    // Listeners for price changing (using the radio inputs)
     document.querySelectorAll('input[name="vehicleType"]').forEach(radio => {
         radio.addEventListener('change', updateEstimateDisplay);
     });
@@ -159,7 +181,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.getElementById('assistantCount')?.addEventListener('input', updateEstimateDisplay);
 
-    // Google Places
     if (typeof google !== 'undefined' && google.maps && google.maps.places) {
         const options = { componentRestrictions: { country: "za" } };
         if (pickupInput) {
@@ -173,7 +194,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (dropoffInput) new google.maps.places.Autocomplete(dropoffInput, options);
     }
 
-    // Check for Yoco payment return
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.get('payment') === 'success' && urlParams.get('ref')) {
         window.location.href = `/track.html?ref=${encodeURIComponent(urlParams.get('ref'))}`;
@@ -194,8 +214,8 @@ if (bookingForm) {
             pickup: document.getElementById('pickup').value,
             dropoff: document.getElementById('dropoff').value,
             zone: document.getElementById('bookingZone').value,
-            vehicleType: getSelectedVehicle(),     // Fixed
-            weightCategory: getSelectedWeight(),   // Fixed
+            vehicleType: getSelectedVehicle(),
+            weightCategory: getSelectedWeight(),
             phone: document.getElementById('phone').value,
             assistantCount: parseInt(document.getElementById('assistantCount').value) || 0
         };
@@ -203,6 +223,8 @@ if (bookingForm) {
         // Intercept if not logged in
         if (!currentUser) {
             bookingDataToResume = data; 
+            // Save to sessionStorage so it survives the redirect to Google and back
+            sessionStorage.setItem('pendingBooking', JSON.stringify(data));
             showLoginModal();           
             return;                     
         }
