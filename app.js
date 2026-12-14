@@ -3,7 +3,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebas
 import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getAuth, GoogleAuthProvider, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
-// Firebase Configuration
 const firebaseConfig = {
     apiKey: "AIzaSyABtMzUk8hZ0fJgPG3Osz2lQ64RkmBS3kw",
     authDomain: "kp-logistics-1a015.firebaseapp.com",
@@ -18,7 +17,6 @@ const db = getFirestore(app);
 const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 
-// Global error catcher so nothing fails silently
 window.addEventListener("unhandledrejection", (event) => {
     console.error("UNHANDLED PROMISE REJECTION:", event.reason);
     alert("Something failed: " + (event.reason?.message || event.reason));
@@ -29,19 +27,17 @@ let bookingDataToResume = null;
 let calculatedDistanceKm = 15;
 let pickupLat = null, pickupLng = null;
 
-// --- DOM ELEMENTS ---
 const loginModal = document.getElementById('loginModal');
 const userSessionBanner = document.getElementById('userSessionBanner');
 const userEmailDisplay = document.getElementById('userEmailDisplay');
 const modalGoogleBtn = document.getElementById('modalGoogleBtn');
 const bookingForm = document.getElementById('bookingForm');
 
-// --- AUTHENTICATION LOGIC ---
 function showLoginModal() { if (loginModal) loginModal.classList.remove('hidden'); }
 window.closeLoginModal = function() { if (loginModal) loginModal.classList.add('hidden'); }
 window.logoutUser = function() { signOut(auth); };
 
-// 1. Handle the redirect result when coming back from Google
+// 1. Handle Google redirect result
 getRedirectResult(auth)
     .then((result) => {
         if (result && result.user) {
@@ -53,7 +49,7 @@ getRedirectResult(auth)
         alert("Google login failed: " + error.message);
     });
 
-// 2. Login button triggers redirect (not popup)
+// 2. Login button triggers redirect
 if (modalGoogleBtn) {
     modalGoogleBtn.addEventListener('click', () => {
         signInWithRedirect(auth, provider);
@@ -68,15 +64,35 @@ onAuthStateChanged(auth, (user) => {
         if (userSessionBanner) userSessionBanner.style.display = 'flex';
         if (userEmailDisplay) userEmailDisplay.textContent = user.email;
 
-        // Check if we have a saved booking in sessionStorage (survives redirect)
-        const savedBooking = sessionStorage.getItem('pendingBooking');
+        // 🔧 FIX: Use localStorage instead of sessionStorage (survives mobile redirect)
+        const savedBooking = localStorage.getItem('pendingBooking');
         if (savedBooking) {
             const parsed = JSON.parse(savedBooking);
-            sessionStorage.removeItem('pendingBooking');
-            processBooking(parsed);
-        } 
-        // Or if it was held in memory
-        else if (bookingDataToResume) {
+            localStorage.removeItem('pendingBooking');
+            
+            // Wait a tiny moment to ensure DOM & pricing are ready
+            setTimeout(() => {
+                // Re-populate form values before calling processBooking
+                try {
+                    document.getElementById('pickup').value = parsed.pickup || '';
+                    document.getElementById('dropoff').value = parsed.dropoff || '';
+                    document.getElementById('bookingZone').value = parsed.zone || 'East Rand';
+                    document.getElementById('phone').value = parsed.phone || '';
+                    document.getElementById('assistantCount').value = parsed.assistantCount || 0;
+                    
+                    // Set the correct radio buttons
+                    const vRadio = document.querySelector(`input[name="vehicleType"][value="${parsed.vehicleType}"]`);
+                    if (vRadio) vRadio.checked = true;
+                    
+                    const wRadio = document.querySelector(`input[name="weightCategory"][value="${parsed.weightCategory}"]`);
+                    if (wRadio) wRadio.checked = true;
+
+                    processBooking(parsed);
+                } catch (e) {
+                    console.error("Resume booking error:", e);
+                }
+            }, 300);
+        } else if (bookingDataToResume) {
             processBooking(bookingDataToResume);
             bookingDataToResume = null; 
         }
@@ -88,19 +104,12 @@ onAuthStateChanged(auth, (user) => {
 
 // --- PRICING & ROUTE LOGIC ---
 const CURRENT_FUEL_PRICES = { petrol: 30.28, diesel: 33.29 };
-
-const WEIGHT_PREMIUMS = {
-    'base': 0,       // 0 - 100 kg
-    'medium': 150,   // 101 - 300 kg
-    'heavy': 350,    // 301 - 800 kg
-    'bulk': 600      // 801+ kg
-};
+const WEIGHT_PREMIUMS = { 'base': 0, 'medium': 150, 'heavy': 350, 'bulk': 600 };
 
 function getSelectedVehicle() {
     const selected = document.querySelector('input[name="vehicleType"]:checked');
     return selected ? selected.value : 'bakkie';
 }
-
 function getSelectedWeight() {
     const selected = document.querySelector('input[name="weightCategory"]:checked');
     return selected ? selected.value : 'base';
@@ -109,7 +118,6 @@ function getSelectedWeight() {
 window.calculateRouteDistance = function () {
     const pickup = document.getElementById('pickup').value;
     const dropoff = document.getElementById('dropoff').value;
-
     if (!pickup || !dropoff || typeof google === 'undefined') return;
 
     const service = new google.maps.DistanceMatrixService();
@@ -153,19 +161,15 @@ function updateEstimateDisplay() {
     const priceContainer = document.getElementById('priceEstimateContainer');
     const pickupInput = document.getElementById('pickup').value;
     const dropoffInput = document.getElementById('dropoff').value;
-
     if (!priceEstimateEl || !priceContainer) return;
-
     if (!pickupInput || !dropoffInput) {
         priceContainer.classList.add('hidden');
         return;
     }
-
     priceContainer.classList.remove('hidden');
     priceEstimateEl.innerText = `R ${calculateFinalFare()}.00`;
 }
 
-// --- EVENT LISTENERS ---
 document.addEventListener('DOMContentLoaded', () => {
     const dropoffInput = document.getElementById('dropoff');
     const pickupInput = document.getElementById('pickup');
@@ -200,11 +204,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
-// --- FORM INTERCEPTION ---
 if (bookingForm) {
     bookingForm.addEventListener('submit', async (e) => {
         e.preventDefault();
-
         if (!document.getElementById('safetyCheck').checked) {
             alert("Please confirm that your details are accurate.");
             return;
@@ -220,20 +222,17 @@ if (bookingForm) {
             assistantCount: parseInt(document.getElementById('assistantCount').value) || 0
         };
 
-        // Intercept if not logged in
         if (!currentUser) {
             bookingDataToResume = data; 
-            // Save to sessionStorage so it survives the redirect to Google and back
-            sessionStorage.setItem('pendingBooking', JSON.stringify(data));
+            // 🔧 FIX: Use localStorage (survives mobile redirects)
+            localStorage.setItem('pendingBooking', JSON.stringify(data));
             showLoginModal();           
             return;                     
         }
-
         processBooking(data);
     });
 }
 
-// --- BOOKING PROCESS ---
 async function processBooking(data) {
     const submitBtn = bookingForm.querySelector('button[type="submit"]');
     if (submitBtn) { submitBtn.disabled = true; submitBtn.innerText = "Connecting..."; }
