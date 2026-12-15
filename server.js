@@ -43,8 +43,11 @@ const db = admin.firestore();
 // SMS CONFIG (SMSMessenger)
 // ─────────────────────────────────────────────────────────────
 const SMS_BASE = 'https://sms1.smsmessenger.co.za/app/api/rest/v1';
-const SMS_API_TOKEN = process.env.SMS_API_TOKEN;
-const SMS_API_EMAIL = process.env.SMS_API_EMAIL;
+// .trim() + quote stripping protects against stray spaces/newlines/quotes pasted into Render
+const cleanEnv = (v) => String(v || '').trim().replace(/^["']|["']$/g, '').trim();
+const SMS_API_TOKEN = cleanEnv(process.env.SMS_API_TOKEN);
+const SMS_API_EMAIL = cleanEnv(process.env.SMS_API_EMAIL);
+console.log(`[SMS CONFIG] token length: ${SMS_API_TOKEN.length}, email: ${SMS_API_EMAIL ? SMS_API_EMAIL.replace(/^(.).*(@.*)$/, '$1***$2') : '(empty)'}`);
 
 function normalisePhone(raw) {
   let phone = String(raw || '').replace(/\s+/g, '').replace('+', '');
@@ -260,10 +263,9 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
           `Client:${booking.phone}. Fare:${booking.estimatedFare}. ` +
           `Open: kplogistics.online/driver-update.html?ref=${bookingId}`;
 
-        await Promise.allSettled([
-          sendSmsInternal(booking.phone, customerMsg, bookingId, 'customer'),
-          sendSmsInternal(driverPhone, driverMsg, bookingId, 'driver'),
-        ]);
+        // Sent one after the other (not in parallel) so the SMS provider's rate limiter isn't tripped
+        await sendSmsInternal(booking.phone, customerMsg, bookingId, 'customer');
+        await sendSmsInternal(driverPhone, driverMsg, bookingId, 'driver');
 
         if (booking.clientEmail) {
           sendConfirmationEmail(booking.clientEmail, {
@@ -479,8 +481,14 @@ async function sendSmsInternal(recipientNumber, message, bookingRef, kind) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
 
-    const response = await fetch(url, { method: 'GET', signal: controller.signal });
+    let response = await fetch(url, { method: 'GET', signal: controller.signal });
     clearTimeout(timeout);
+
+    // Provider rate limit: wait and retry once
+    if (response.status === 429) {
+      await new Promise((r) => setTimeout(r, 5500));
+      response = await fetch(url, { method: 'GET' });
+    }
 
     const rawText = await response.text();
     let data = {};
