@@ -482,7 +482,14 @@ async function sendSmsInternal(recipientNumber, message, bookingRef, kind) {
     const response = await fetch(url, { method: 'GET', signal: controller.signal });
     clearTimeout(timeout);
 
-    const data = await response.json().catch(() => ({}));
+    const rawText = await response.text();
+    let data = {};
+    try { data = JSON.parse(rawText); } catch (e) { data = { raw: rawText }; }
+    console.log('[SMS PROVIDER RESPONSE]', kind, response.status, rawText.slice(0, 500));
+
+    if (!response.ok) {
+      throw new Error(`Provider ${response.status}: ${rawText.slice(0, 200)}`);
+    }
 
     const messageId =
       data?.messageId ||
