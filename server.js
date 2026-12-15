@@ -8,6 +8,8 @@ const admin = require('firebase-admin');
 
 const app = express();
 
+const FIREBASE_AUTH_HOST = 'https://kp-logistics-1a015.firebaseapp.com';
+
 // ─────────────────────────────────────────────────────────────
 // FIREBASE ADMIN INIT — using a Secret File on Render
 // ─────────────────────────────────────────────────────────────
@@ -50,17 +52,54 @@ function normalisePhone(raw) {
   return phone;
 }
 
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function getDistanceFromLatLonInKm(lat1, lon1, lat2, lon2) {
   const R = 6371;
   const dLat = (lat2 - lat1) * (Math.PI / 180);
   const dLon = (lon2 - lon1) * (Math.PI / 180);
-  const a = 
+  const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) * 
-    Math.sin(dLon / 2) * Math.sin(dLon / 2); 
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)); 
-  return R * c; 
+    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
 }
+
+// ─────────────────────────────────────────────────────────────
+// 0. Firebase Auth same-domain proxy (MUST be near the top)
+//    Serves /__/auth/* and /__/firebase/* from kplogistics.online
+//    so login works with authDomain: "kplogistics.online".
+//    This is a real pass-through, NOT a redirect.
+// ─────────────────────────────────────────────────────────────
+app.use(['/__/auth', '/__/firebase'], async (req, res) => {
+  try {
+    const upstream = await fetch(FIREBASE_AUTH_HOST + req.originalUrl, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: {
+        'user-agent': req.headers['user-agent'] || '',
+        'accept-language': req.headers['accept-language'] || '',
+      },
+    });
+
+    res.status(upstream.status);
+    const contentType = upstream.headers.get('content-type');
+    if (contentType) res.set('content-type', contentType);
+    res.set('cache-control', 'no-store');
+    res.send(Buffer.from(await upstream.arrayBuffer()));
+  } catch (err) {
+    console.error('Firebase auth proxy error:', err.message);
+    res.status(502).send('Auth proxy error');
+  }
+});
 
 // ─────────────────────────────────────────────────────────────
 // 1. Core Middleware
@@ -103,7 +142,9 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
     let valid = false;
     for (const sig of signatures) {
       const sigValue = sig.replace('v1,', '');
-      if (sigValue === expectedSignature) {
+      const a = Buffer.from(sigValue);
+      const b = Buffer.from(expectedSignature);
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
         valid = true;
         break;
       }
@@ -144,6 +185,20 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
         const booking = bookingDoc.data();
         const bookingId = bookingDoc.id;
 
+        // Ignore duplicate webhook deliveries (avoids double dispatch / double SMS)
+        if (booking.status && booking.status !== 'Pending Payment') {
+          console.log(`[Yoco] Booking ${bookingRef} already processed (${booking.status}). Skipping.`);
+          return res.status(200).send('OK');
+        }
+
+        // Compare what was actually paid with the stored fare (log only, does not block)
+        const paidCents = Number(event.payload?.amount);
+        const expectedRand = parseFloat(String(booking.estimatedFare || '').replace(/[^0-9.]/g, ''));
+        if (Number.isFinite(paidCents) && Number.isFinite(expectedRand) && Math.round(expectedRand * 100) !== paidCents) {
+          console.warn(`[Yoco] AMOUNT MISMATCH for ${bookingRef}: paid ${paidCents} cents, expected ${Math.round(expectedRand * 100)}`);
+          await bookingDoc.ref.set({ amountMismatch: true, paidCents }, { merge: true });
+        }
+
         await bookingDoc.ref.set(
           {
             status: 'Paid',
@@ -153,7 +208,7 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
         );
 
         console.log(`[Dispatch] Searching for driver... Zone: ${booking.zone}, Vehicle: ${booking.vehicleType}`);
-        
+
         const driversSnap = await db.collection('drivers')
           .where('status', '==', 'online')
           .where('zone', '==', booking.zone)
@@ -161,16 +216,15 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
           .get();
 
         let assignedDriver = null;
-        let shortestDistance = Infinity;
 
         if (!driversSnap.empty) {
           driversSnap.forEach(doc => {
             const d = doc.data();
-              if (!assignedDriver) assignedDriver = { id: doc.id, ...d };
+            if (!assignedDriver) assignedDriver = { id: doc.id, ...d };
           });
         }
 
-        let driverPhone = "0658177124";
+        let driverPhone = process.env.ADMIN_FALLBACK_PHONE || '0658177124';
 
         if (assignedDriver) {
           console.log(`[Dispatch] Assigned to driver: ${assignedDriver.name} (${assignedDriver.phone})`);
@@ -202,7 +256,7 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
         const driverMsg =
           `NEW LOAD! Ref:${bookingRef}. ` +
           `From:${booking.pickup} To:${booking.dropoff} ` +
-          `(${booking.vehicleType}, Helpers:${booking.assistantsRequested || 0}). ` +
+          `(${booking.vehicleType}, Helpers:${booking.assistantCount || booking.assistantsRequested || 0}). ` +
           `Client:${booking.phone}. Fare:${booking.estimatedFare}. ` +
           `Open: kplogistics.online/driver-update.html?ref=${bookingId}`;
 
@@ -232,10 +286,41 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
   }
 });
 
-app.use(express.json());
+app.use(express.json({ limit: '100kb' }));
 
+// ─────────────────────────────────────────────────────────────
 // 2. Serve static frontend assets
-app.use(express.static(__dirname));
+//    SECURITY: express.static(__dirname) would otherwise expose
+//    server.js, package.json and the service account file.
+// ─────────────────────────────────────────────────────────────
+const BLOCKED_FILES = new Set([
+  '/server.js',
+  '/package.json',
+  '/package-lock.json',
+  '/firebase-service-account.json',
+  '/render.yaml',
+  '/.env',
+]);
+
+app.use((req, res, next) => {
+  let p;
+  try {
+    p = decodeURIComponent(req.path).toLowerCase();
+  } catch (e) {
+    return res.status(400).send('Bad request');
+  }
+  if (
+    BLOCKED_FILES.has(p) ||
+    p.startsWith('/node_modules') ||
+    p.startsWith('/.git') ||
+    p.includes('/.') && !p.startsWith('/.well-known')
+  ) {
+    return res.status(404).send('Not found');
+  }
+  next();
+});
+
+app.use(express.static(__dirname, { dotfiles: 'ignore' }));
 
 // 3. Health Check
 app.get('/health', (req, res) => {
@@ -245,12 +330,24 @@ app.get('/health', (req, res) => {
 // ─────────────────────────────────────────────────────────────
 // 4. Yoco Checkout Initiation
 // ─────────────────────────────────────────────────────────────
+const MIN_FARE_CENTS = 10000;    // R100 floor
+const MAX_FARE_CENTS = 2000000;  // R20,000 ceiling
+
 app.post('/api/payments/yoco-initiate', async (req, res) => {
   try {
-    const { amountInCents, bookingRef } = req.body;
+    const { amountInCents, bookingRef } = req.body || {};
 
     if (!amountInCents || !bookingRef) {
       return res.status(400).json({ error: 'Missing amount or reference' });
+    }
+
+    const cents = Number(amountInCents);
+    if (!Number.isInteger(cents) || cents < MIN_FARE_CENTS || cents > MAX_FARE_CENTS) {
+      return res.status(400).json({ error: 'Invalid amount' });
+    }
+
+    if (!/^KP_PAY_\d{1,10}$/.test(String(bookingRef))) {
+      return res.status(400).json({ error: 'Invalid reference' });
     }
 
     const response = await fetch('https://payments.yoco.com/api/checkouts', {
@@ -260,9 +357,9 @@ app.post('/api/payments/yoco-initiate', async (req, res) => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        amount: amountInCents,
+        amount: cents,
         currency: 'ZAR',
-        successUrl: `https://kplogistics.online/?payment=success&ref=${bookingRef}`,
+        successUrl: `https://kplogistics.online/?payment=success&ref=${encodeURIComponent(bookingRef)}`,
         cancelUrl: `https://kplogistics.online/?payment=cancelled`,
         failureUrl: `https://kplogistics.online/?payment=failed`,
         metadata: { bookingRef: bookingRef },
@@ -287,6 +384,24 @@ app.post('/api/payments/yoco-initiate', async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────
+// Admin guard for internal endpoints (SMS send, manual email).
+// Set ADMIN_API_KEY in Render env vars and send it as header
+// "x-admin-key". If it is not set, these endpoints are disabled.
+// ─────────────────────────────────────────────────────────────
+function requireAdminKey(req, res, next) {
+  const key = process.env.ADMIN_API_KEY;
+  if (!key) return res.status(403).json({ error: 'Endpoint disabled' });
+
+  const provided = String(req.headers['x-admin-key'] || '');
+  const a = Buffer.from(provided);
+  const b = Buffer.from(key);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  next();
+}
+
+// ─────────────────────────────────────────────────────────────
 // 5. Zoho SMTP Email Transporter
 // ─────────────────────────────────────────────────────────────
 const transporter = nodemailer.createTransport({
@@ -300,9 +415,9 @@ const transporter = nodemailer.createTransport({
 });
 
 // ─────────────────────────────────────────────────────────────
-// 6. Booking Confirmation Email Route (manual call)
+// 6. Booking Confirmation Email Route (manual call, admin only)
 // ─────────────────────────────────────────────────────────────
-app.post('/api/bookings/confirm', async (req, res) => {
+app.post('/api/bookings/confirm', requireAdminKey, async (req, res) => {
   try {
     const { clientEmail, bookingData } = req.body;
     console.log(`[ZOHO MAIL] Preparing confirmation for: ${clientEmail}`);
@@ -320,17 +435,17 @@ async function sendConfirmationEmail(clientEmail, bookingData) {
     from: '"KP Logistics Dispatch" <support@kplogistics.online>',
     to: clientEmail,
     bcc: 'support@kplogistics.online',
-    subject: `Booking Confirmed - Ref: ${bookingData.paymentReference}`,
+    subject: `Booking Confirmed - Ref: ${escapeHtml(bookingData.paymentReference)}`,
     html: `
       <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
         <h2 style="color: #f97316; margin-top: 0;">KP Logistics - Booking Confirmation</h2>
         <p>Thank you for booking with KP Logistics. Your driver has been assigned and your load is secured.</p>
         <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;">
-        <p><strong>Reference Code:</strong> ${bookingData.paymentReference}</p>
-        <p><strong>Vehicle Type:</strong> ${String(bookingData.vehicleType || '').toUpperCase()}</p>
-        <p><strong>Pickup Address:</strong> ${bookingData.pickup}</p>
-        <p><strong>Drop-off Address:</strong> ${bookingData.dropoff}</p>
-        <p><strong>Total Fare:</strong> ${bookingData.estimatedFare}</p>
+        <p><strong>Reference Code:</strong> ${escapeHtml(bookingData.paymentReference)}</p>
+        <p><strong>Vehicle Type:</strong> ${escapeHtml(String(bookingData.vehicleType || '').toUpperCase())}</p>
+        <p><strong>Pickup Address:</strong> ${escapeHtml(bookingData.pickup)}</p>
+        <p><strong>Drop-off Address:</strong> ${escapeHtml(bookingData.dropoff)}</p>
+        <p><strong>Total Fare:</strong> ${escapeHtml(bookingData.estimatedFare)}</p>
         <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;">
         <p style="font-size: 12px; color: #64748b;">Kasiplus (PTY) Ltd | Gauteng, South Africa</p>
       </div>
@@ -419,7 +534,8 @@ async function sendSmsInternal(recipientNumber, message, bookingRef, kind) {
   }
 }
 
-app.post('/api/sms/send', async (req, res) => {
+// Admin only: stops strangers from sending SMS on your account
+app.post('/api/sms/send', requireAdminKey, async (req, res) => {
   const { recipientNumber, message, bookingRef, kind } = req.body;
 
   if (!recipientNumber || !message) {
@@ -519,24 +635,12 @@ app.all('/api/sms/dlr', async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────
-// 🟢 NEW: FIREBASE AUTH PROXY (Fixes silent login failure)
-// ─────────────────────────────────────────────────────────────
-// Proxy Firebase Auth helper requests to Firebase
-app.use('/__/auth', (req, res) => {
-  const firebaseAuthUrl = `https://kp-logistics-1a015.firebaseapp.com/__/auth${req.url}`;
-  res.redirect(307, firebaseAuthUrl);
-});
-
-// Proxy Firebase init.json requests
-app.use('/__/firebase', (req, res) => {
-  const firebaseConfigUrl = `https://kp-logistics-1a015.firebaseapp.com/__/firebase${req.url}`;
-  res.redirect(307, firebaseConfigUrl);
-});
-
-// ─────────────────────────────────────────────────────────────
-// 9. Wildcard Fallback
+// 9. Wildcard Fallback (never swallow /__/ or /api paths)
 // ─────────────────────────────────────────────────────────────
 app.get('*', (req, res) => {
+  if (req.path.startsWith('/__/') || req.path.startsWith('/api/')) {
+    return res.status(404).send('Not found');
+  }
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
