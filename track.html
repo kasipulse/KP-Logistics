@@ -25,6 +25,15 @@
 
   <main class="max-w-md mx-auto px-4 py-5 space-y-4">
 
+    <!-- Connection problem banner -->
+    <div id="connBanner" class="hidden rounded-2xl border border-red-200 bg-red-50 text-red-800 p-3.5 text-xs flex items-start space-x-3">
+      <i class="fa-solid fa-wifi mt-0.5"></i>
+      <div>
+        <p class="font-bold">Live updates paused</p>
+        <p class="opacity-80 mt-0.5">We lost the connection. <a href="" onclick="location.reload();return false;" class="underline font-bold">Tap to refresh</a>.</p>
+      </div>
+    </div>
+
     <!-- Live Status Card -->
     <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-4">
       <div class="flex items-center justify-between">
@@ -69,17 +78,41 @@
           <div class="step-dot w-7 h-7 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-xs"><i class="fa-solid fa-location-dot"></i></div>
           <div>
             <p class="text-sm font-bold text-slate-700">Arrived at Pickup</p>
-            <p class="text-[11px] text-slate-400">—</p>
+            <p id="arrivedAt" class="text-[11px] text-slate-400">—</p>
           </div>
         </div>
         <div id="step-completed" class="flex items-center space-x-3 opacity-40">
           <div class="step-dot w-7 h-7 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-xs"><i class="fa-solid fa-check-double"></i></div>
           <div>
             <p class="text-sm font-bold text-slate-700">Trip Completed</p>
-            <p class="text-[11px] text-slate-400">—</p>
+            <p id="completedAt" class="text-[11px] text-slate-400">—</p>
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- Trip completed card -->
+    <div id="completedCard" class="hidden bg-emerald-50 border border-emerald-200 rounded-3xl p-5 text-center space-y-3">
+      <div class="w-14 h-14 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-2xl">
+        <i class="fa-solid fa-circle-check"></i>
+      </div>
+      <div>
+        <p class="text-lg font-black text-emerald-900">Trip completed</p>
+        <p class="text-sm text-emerald-800/80 mt-0.5">Thank you for moving with KP Logistics.</p>
+      </div>
+      <a href="index.html" class="inline-flex items-center justify-center space-x-2 bg-orange-600 hover:bg-orange-700 text-white text-sm font-bold px-5 py-3 rounded-xl shadow-md shadow-orange-600/30">
+        <i class="fa-solid fa-truck-fast"></i><span>Book another trip</span>
+      </a>
+    </div>
+
+    <!-- Live map -->
+    <div id="mapCard" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 pt-4 pb-2 flex items-center justify-between">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Driver Location</p>
+        <span id="locAge" class="text-[10px] font-semibold text-slate-400">—</span>
+      </div>
+      <div id="map" class="w-full h-64 bg-slate-100"></div>
+      <p id="distAway" class="px-5 py-3 text-sm font-semibold text-slate-700"></p>
     </div>
 
     <!-- SMS Status Banner -->
@@ -92,18 +125,23 @@
     </div>
 
     <!-- Driver Card -->
-    <div id="driverCard" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-3">
+    <div id="driverCard" class="hidden bg-white rounded-3xl border border-slate-200 shadow-sm p-5 space-y-4">
       <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Your Driver</p>
-      <div class="flex items-center space-x-3">
-        <div class="w-12 h-12 rounded-full bg-slate-900 text-orange-500 flex items-center justify-center text-lg font-black" id="driverInitials">?</div>
-        <div class="flex-1 min-w-0">
-          <p id="driverNameCard" class="font-bold text-slate-900">—</p>
-          <p id="vehicleInfo" class="text-xs text-slate-500">—</p>
+      <div class="flex items-center space-x-4">
+        <div class="relative w-16 h-16 shrink-0">
+          <img id="driverPhoto" class="hidden w-16 h-16 rounded-full object-cover border-2 border-orange-500" alt="Driver photo" referrerpolicy="no-referrer">
+          <div id="driverInitials" class="w-16 h-16 rounded-full bg-slate-900 text-orange-500 flex items-center justify-center text-xl font-black">?</div>
         </div>
-        <a id="callDriverBtn" href="#" class="w-11 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shadow-md shadow-emerald-600/30">
+        <div class="flex-1 min-w-0">
+          <p id="driverNameCard" class="font-bold text-slate-900 text-base truncate">—</p>
+          <p id="vehicleInfo" class="text-xs text-slate-500 mt-0.5">—</p>
+          <span id="plateBadge" class="hidden inline-block mt-1.5 px-2.5 py-1 rounded-md bg-yellow-300 text-slate-900 text-xs font-black tracking-widest border border-slate-900">—</span>
+        </div>
+        <a id="callDriverBtn" href="#" class="w-11 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shadow-md shadow-emerald-600/30 shrink-0">
           <i class="fa-solid fa-phone"></i>
         </a>
       </div>
+      <p id="driverMissingNote" class="hidden text-xs text-slate-500">Driver details are not available yet. Chat to support if you need help.</p>
       <a id="waDriverBtn" href="#" class="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-3 rounded-xl flex items-center justify-center space-x-2">
         <i class="fa-brands fa-whatsapp"></i>
         <span>Message Driver on WhatsApp</span>
@@ -135,7 +173,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, doc, onSnapshot, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, doc, onSnapshot, getDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyABtMzUk8hZ0fJgPG3Osz2lQ64RkmBS3kw",
@@ -145,94 +183,220 @@
       messagingSenderId: "334125590321",
       appId: "1:334125590321:web:2adf74f76c7a68c6ddb210"
     };
+    const MAPS_KEY = "AIzaSyBO20O0U8J3-wQI-YLBQy09pdtpYpNCGrM";
+
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
 
+    const $ = (id) => document.getElementById(id);
     const params = new URLSearchParams(location.search);
     const ref = params.get('ref');
-    const refBadge = document.getElementById('refBadge');
 
     if (!ref) {
-      refBadge.textContent = 'No booking reference';
-      document.getElementById('statusTitle').textContent = 'Missing reference';
-      document.getElementById('statusSub').textContent = 'Open the link from your SMS or email.';
+      $('refBadge').textContent = 'No booking reference';
+      $('statusTitle').textContent = 'Missing reference';
+      $('statusSub').textContent = 'Open the link from your SMS or email.';
     } else {
-      refBadge.textContent = `Ref: ${ref}`;
+      $('refBadge').textContent = `Ref: ${ref}`;
     }
 
     const STATUS_CONFIG = {
-      'Pending Payment': { title: 'Awaiting Payment',           sub: 'Yoco is confirming your payment…',         icon: 'fa-hourglass-half' },
-      'Paid':            { title: 'Payment Received',           sub: 'Matching you with a driver…',              icon: 'fa-credit-card' },
-      'Assigned':        { title: 'Driver Assigned',            sub: 'Your driver is getting ready.',            icon: 'fa-user-check' },
-      'En Route':        { title: 'Driver En Route',            sub: 'Your driver is on the way to pickup.',     icon: 'fa-truck-fast' },
-      'Arrived':         { title: 'Driver Has Arrived',         sub: 'Your driver is at the pickup point.',      icon: 'fa-location-dot' },
-      'Completed':       { title: 'Trip Completed',             sub: 'Thanks for riding with KP Logistics.',     icon: 'fa-check-double' },
-      'Cancelled':       { title: 'Booking Cancelled',          sub: 'Contact support if unexpected.',           icon: 'fa-xmark' }
+      'Pending Payment': { title: 'Awaiting Payment',   sub: 'Yoco is confirming your payment…',     icon: 'fa-hourglass-half' },
+      'Paid':            { title: 'Payment Received',   sub: 'Matching you with a driver…',          icon: 'fa-credit-card' },
+      'Assigned':        { title: 'Driver Assigned',    sub: 'Your driver is getting ready.',        icon: 'fa-user-check' },
+      'En Route':        { title: 'Driver En Route',    sub: 'Your driver is on the way to pickup.', icon: 'fa-truck-fast' },
+      'Arrived':         { title: 'Driver Has Arrived', sub: 'Your driver is at the pickup point.',  icon: 'fa-location-dot' },
+      'Completed':       { title: 'Trip Completed',     sub: 'Thanks for moving with KP Logistics.', icon: 'fa-check-double' },
+      'Cancelled':       { title: 'Booking Cancelled',  sub: 'Contact support if unexpected.',       icon: 'fa-xmark' }
     };
 
     let current = {};
 
+    // ---------- helpers ----------
+    function toDateSafe(ts) {
+      if (!ts) return null;
+      if (typeof ts.toDate === 'function') return ts.toDate();
+      if (ts instanceof Date) return ts;
+      if (typeof ts.seconds === 'number') return new Date(ts.seconds * 1000);
+      return null;
+    }
+    function fmt(ts) {
+      const d = toDateSafe(ts);
+      return d ? d.toLocaleString() : '—';
+    }
     function activateStep(id, active) {
-      const el = document.getElementById(id);
+      const el = $(id);
       if (!el) return;
       el.classList.toggle('opacity-40', !active);
       const dot = el.querySelector('.step-dot');
-      if (active) {
-        dot.className = 'step-dot w-7 h-7 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-xs';
-      } else {
-        dot.className = 'step-dot w-7 h-7 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-xs';
-      }
+      dot.className = 'step-dot w-7 h-7 rounded-full flex items-center justify-center text-xs ' +
+        (active ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-400');
+    }
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371, rad = Math.PI / 180;
+      const dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
+    // ---------- Google Map (loaded only when needed) ----------
+    let mapsPromise = null, map = null, driverMarker = null, pickupMarker = null, fitted = false;
+
+    function loadMaps() {
+      if (mapsPromise) return mapsPromise;
+      mapsPromise = new Promise((resolve, reject) => {
+        window.__gmReady = () => resolve();
+        const s = document.createElement('script');
+        s.src = `https://maps.googleapis.com/maps/api/js?key=${MAPS_KEY}&loading=async&callback=__gmReady`;
+        s.async = true;
+        s.onerror = reject;
+        document.head.appendChild(s);
+      }).then(async () => {
+        await google.maps.importLibrary('maps');
+        await google.maps.importLibrary('marker');
+      });
+      return mapsPromise;
+    }
+
+    async function updateMap(b) {
+      const loc = b.driverLocation;
+      const live = ['En Route', 'Arrived'].includes(b.status) && loc && typeof loc.lat === 'number' && typeof loc.lng === 'number';
+      $('mapCard').classList.toggle('hidden', !live);
+      if (!live) return;
+
+      try { await loadMaps(); } catch (e) { console.error('Maps failed to load', e); return; }
+
+      const pos = { lat: loc.lat, lng: loc.lng };
+      if (!map) {
+        map = new google.maps.Map($('map'), { center: pos, zoom: 14, disableDefaultUI: true, zoomControl: true });
+      }
+
+      const driverIcon = {
+        path: google.maps.SymbolPath.CIRCLE, scale: 9,
+        fillColor: '#ea580c', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3
+      };
+      if (!driverMarker) driverMarker = new google.maps.Marker({ map, position: pos, icon: driverIcon, title: 'Your driver' });
+      else driverMarker.setPosition(pos);
+
+      if (typeof b.pickupLat === 'number' && typeof b.pickupLng === 'number') {
+        const pp = { lat: b.pickupLat, lng: b.pickupLng };
+        if (!pickupMarker) pickupMarker = new google.maps.Marker({ map, position: pp, title: 'Pickup' });
+        if (!fitted) {
+          const bounds = new google.maps.LatLngBounds();
+          bounds.extend(pos); bounds.extend(pp);
+          map.fitBounds(bounds, 60);
+          fitted = true;
+        }
+      } else if (!fitted) {
+        map.setCenter(pos);
+        fitted = true;
+      }
+
+      // Distance to pickup (straight line)
+      if (b.status === 'Arrived') {
+        $('distAway').textContent = 'Your driver has arrived at the pickup point.';
+      } else if (typeof b.pickupLat === 'number') {
+        const km = haversineKm(loc.lat, loc.lng, b.pickupLat, b.pickupLng);
+        $('distAway').textContent = km < 0.2 ? 'Your driver is almost there.' : `About ${km.toFixed(1)} km from pickup (straight line)`;
+        $('etaText').textContent = `About ${km.toFixed(1)} km away`;
+      }
+      refreshLocAge();
+    }
+
+    function refreshLocAge() {
+      const el = $('locAge');
+      const d = toDateSafe(current.driverLocation?.updatedAt);
+      if (!d) { el.textContent = '—'; return; }
+      const secs = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
+      if (secs > 90) { el.textContent = 'Location paused'; el.className = 'text-[10px] font-semibold text-amber-600'; }
+      else { el.textContent = `Updated ${secs}s ago`; el.className = 'text-[10px] font-semibold text-emerald-600'; }
+    }
+    setInterval(refreshLocAge, 5000);
+
+    // ---------- main render ----------
     function render(b) {
       current = b;
       const status = b.status || 'Pending Payment';
-      const cfg = STATUS_CONFIG[status] || STATUS_CONFIG['Pending Payment'];
+      const cfg = STATUS_CONFIG[status] || { title: status, sub: '', icon: 'fa-circle-info' };
 
-      document.getElementById('statusTitle').textContent = cfg.title;
-      document.getElementById('statusSub').textContent = cfg.sub;
-      document.getElementById('statusIcon').innerHTML = `<i class="fa-solid ${cfg.icon}"></i>`;
+      $('statusTitle').textContent = cfg.title;
+      $('statusSub').textContent = cfg.sub;
+      $('statusIcon').innerHTML = `<i class="fa-solid ${cfg.icon}"></i>`;
 
-      const dot = document.getElementById('pulseDot');
+      const dot = $('pulseDot');
       if (status === 'Cancelled') dot.className = 'w-2.5 h-2.5 rounded-full bg-red-500';
       else if (status === 'Completed') dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
       else dot.className = 'w-2.5 h-2.5 rounded-full bg-orange-500 animate-pulse';
 
       // Stepper
       activateStep('step-confirmed', true);
-      const created = b.createdAt?.toDate?.();
-      document.getElementById('confirmedAt').textContent = created ? created.toLocaleString() : '—';
+      $('confirmedAt').textContent = fmt(b.createdAt);
 
-      activateStep('step-assigned', ['Assigned','En Route','Arrived','Completed'].includes(status));
-      if (b.driverName) document.getElementById('driverName').textContent = b.driverName;
+      const reached = (list) => list.includes(status);
+      activateStep('step-assigned', reached(['Assigned', 'En Route', 'Arrived', 'Completed']));
+      if (b.driverName) $('driverName').textContent = b.driverName;
 
-      activateStep('step-enroute', ['En Route','Arrived','Completed'].includes(status));
-      if (b.etaMinutes) document.getElementById('etaText').textContent = `ETA: ${b.etaMinutes} min`;
+      activateStep('step-enroute', reached(['En Route', 'Arrived', 'Completed']));
+      if (b.etaMinutes) $('etaText').textContent = `ETA: ${b.etaMinutes} min`;
+      else if (b.enrouteAt) $('etaText').textContent = `Left at ${fmt(b.enrouteAt)}`;
 
-      activateStep('step-arrived', ['Arrived','Completed'].includes(status));
+      activateStep('step-arrived', reached(['Arrived', 'Completed']));
+      if (b.arrivedAt) $('arrivedAt').textContent = fmt(b.arrivedAt);
+
       activateStep('step-completed', status === 'Completed');
+      if (b.completedAt) $('completedAt').textContent = fmt(b.completedAt);
+
+      // Completed card
+      $('completedCard').classList.toggle('hidden', status !== 'Completed');
 
       // Driver card
-      const driverCard = document.getElementById('driverCard');
-      if (b.driverName) {
+      const driverCard = $('driverCard');
+      const driverReached = reached(['Assigned', 'En Route', 'Arrived', 'Completed']);
+      if (b.driverName || driverReached) {
         driverCard.classList.remove('hidden');
-        document.getElementById('driverNameCard').textContent = b.driverName;
-        document.getElementById('driverInitials').textContent = b.driverName.split(' ').map(n => n[0]).slice(0,2).join('').toUpperCase();
-        document.getElementById('vehicleInfo').textContent = b.vehiclePlate ? `${b.vehiclePlate} · ${b.vehicleType || ''}` : (b.vehicleType || '—');
-        if (b.driverPhone) {
-          const intl = b.driverPhone.replace(/\s+/g, '').replace(/^0/, '27');
-          document.getElementById('callDriverBtn').href = `tel:${b.driverPhone}`;
-          document.getElementById('waDriverBtn').href = `https://wa.me/${intl}`;
+        const name = b.driverName || 'Driver';
+        $('driverNameCard').textContent = b.driverName || 'Driver details pending';
+        $('driverInitials').textContent = b.driverName
+          ? b.driverName.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()
+          : '?';
+
+        // Photo (falls back to initials)
+        const img = $('driverPhoto');
+        if (b.driverPhotoUrl) {
+          if (img.getAttribute('src') !== b.driverPhotoUrl) {
+            img.onerror = () => { img.classList.add('hidden'); $('driverInitials').classList.remove('hidden'); };
+            img.onload = () => { img.classList.remove('hidden'); $('driverInitials').classList.add('hidden'); };
+            img.src = b.driverPhotoUrl;
+          }
+        } else {
+          img.classList.add('hidden');
+          $('driverInitials').classList.remove('hidden');
         }
+
+        // Vehicle + registration
+        $('vehicleInfo').textContent = (b.vehicleType || '—').toString().toUpperCase();
+        const plate = $('plateBadge');
+        if (b.vehiclePlate) { plate.textContent = b.vehiclePlate; plate.classList.remove('hidden'); }
+        else plate.classList.add('hidden');
+
+        $('driverMissingNote').classList.toggle('hidden', !!b.driverName);
+
+        const hasPhone = !!b.driverPhone;
+        $('callDriverBtn').classList.toggle('hidden', !hasPhone);
+        $('waDriverBtn').classList.toggle('hidden', !hasPhone);
+        if (hasPhone) {
+          const intl = String(b.driverPhone).replace(/\s+/g, '').replace(/^0/, '27');
+          $('callDriverBtn').href = `tel:${b.driverPhone}`;
+          $('waDriverBtn').href = `https://wa.me/${intl}`;
+        }
+      } else {
+        driverCard.classList.add('hidden');
       }
 
-      // SMS banner
-      const banner = document.getElementById('smsBanner');
-      const icon = document.getElementById('smsIcon');
-      const title = document.getElementById('smsTitle');
-      const sub = document.getElementById('smsSub');
-
-      if (b.sms) {
+      // Hide the SMS banner once the trip is over
+      const banner = $('smsBanner');
+      if (b.sms && status !== 'Completed' && status !== 'Cancelled') {
+        const icon = $('smsIcon'), title = $('smsTitle'), sub = $('smsSub');
         banner.classList.remove('hidden');
         if (b.smsDLR?.delivered || b.sms?.customer?.status === 'DELIVRD') {
           banner.className = 'rounded-2xl border p-3.5 flex items-start space-x-3 text-xs bg-emerald-50 border-emerald-200 text-emerald-800';
@@ -250,39 +414,51 @@
           title.textContent = 'Confirmation SMS sent';
           sub.textContent = 'Awaiting delivery confirmation…';
         }
+      } else {
+        banner.classList.add('hidden');
       }
 
       // Trip summary
-      document.getElementById('summaryPickup').textContent = b.pickup || '—';
-      document.getElementById('summaryDropoff').textContent = b.dropoff || '—';
-      document.getElementById('summaryPrice').textContent = b.estimatedFare || '—';
+      $('summaryPickup').textContent = b.pickup || '—';
+      $('summaryDropoff').textContent = b.dropoff || '—';
+      $('summaryPrice').textContent = b.estimatedFare || '—';
+
+      // Live map
+      updateMap(b);
+    }
+
+    // ---------- listener ----------
+    function listen(docRef) {
+      onSnapshot(docRef, (snap) => {
+        $('connBanner').classList.add('hidden');
+        if (snap.exists()) render(snap.data());
+      }, (err) => {
+        console.error('Live listener error:', err);
+        $('connBanner').classList.remove('hidden');
+      });
     }
 
     async function startListener() {
       if (!ref) return;
-      const docRef = doc(db, 'bookings', ref);
+      try {
+        const docRef = doc(db, 'bookings', ref);
+        const direct = await getDoc(docRef);
+        if (direct.exists()) { listen(docRef); return; }
 
-      // First try direct doc ID
-      const direct = await getDoc(docRef);
-      if (direct.exists()) {
-        onSnapshot(docRef, (snap) => {
-          if (snap.exists()) render(snap.data());
-        });
-        return;
-      }
-
-      // Fallback: query by paymentReference (for older bookings)
-      const { collection, query, where, getDocs } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
-      const q = query(collection(db, 'bookings'), where('paymentReference', '==', ref));
-      const results = await getDocs(q);
-      if (!results.empty) {
-        const actualRef = doc(db, 'bookings', results.docs[0].id);
-        onSnapshot(actualRef, (snap) => {
-          if (snap.exists()) render(snap.data());
-        });
-      } else {
-        document.getElementById('statusTitle').textContent = 'Booking not found';
-        document.getElementById('statusSub').textContent = 'Check the reference in your SMS or email.';
+        // Fallback: query by paymentReference (older bookings)
+        const q = query(collection(db, 'bookings'), where('paymentReference', '==', ref));
+        const results = await getDocs(q);
+        if (!results.empty) {
+          listen(doc(db, 'bookings', results.docs[0].id));
+        } else {
+          $('statusTitle').textContent = 'Booking not found';
+          $('statusSub').textContent = 'Check the reference in your SMS or email.';
+        }
+      } catch (e) {
+        console.error('Could not load booking:', e);
+        $('statusTitle').textContent = 'Could not load booking';
+        $('statusSub').textContent = 'Check your connection and refresh the page.';
+        $('connBanner').classList.remove('hidden');
       }
     }
 
