@@ -23,6 +23,21 @@
 
   <main class="max-w-md mx-auto px-4 py-5 space-y-4">
 
+    <!-- Missing / bad link -->
+    <div id="linkProblem" class="hidden rounded-2xl border border-red-500/40 bg-red-500/10 text-red-200 p-4 text-sm">
+      <p class="font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i> This link is not complete</p>
+      <p class="mt-1 opacity-90">Open the link from your dispatch SMS exactly as it was sent. It contains a private security code that the buttons need.</p>
+    </div>
+
+    <!-- HELPERS (prominent) -->
+    <div id="helpersBanner" class="hidden rounded-2xl border-2 border-orange-500 bg-orange-500/15 p-4 flex items-start space-x-3">
+      <div class="w-11 h-11 rounded-xl bg-orange-500 text-white flex items-center justify-center text-lg shrink-0"><i class="fa-solid fa-people-carrying-box"></i></div>
+      <div>
+        <p id="helpersTitle" class="font-black text-orange-300 uppercase tracking-wide text-sm">Bring 1 helper with you</p>
+        <p class="text-xs text-orange-100/80 mt-1 leading-snug">The customer has paid for helpers and must not have to find labour. You arrive with them. Helpers earn extra on waiting time past the free minutes.</p>
+      </div>
+    </div>
+
     <!-- Assigned Driver Info -->
     <div class="bg-slate-800/80 rounded-3xl border border-slate-700 p-4 flex items-center justify-between">
       <div>
@@ -66,7 +81,7 @@
           <p id="fareText" class="text-sm font-black text-orange-400">—</p>
         </div>
         <div>
-          <p class="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Helpers</p>
+          <p class="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Helpers to bring</p>
           <p id="helpersText" class="text-sm font-black text-white">0</p>
         </div>
         <div>
@@ -74,6 +89,16 @@
           <p id="distText" class="text-sm font-black text-white">—</p>
         </div>
       </div>
+    </div>
+
+    <!-- Waiting timer -->
+    <div id="waitCard" class="hidden bg-slate-800/80 rounded-3xl border border-slate-700 p-4 space-y-2">
+      <div class="flex items-center justify-between">
+        <p id="waitTitle" class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Waiting time</p>
+        <span id="waitBadge" class="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Free time</span>
+      </div>
+      <p id="waitClock" class="text-3xl font-black tabular-nums">00:00</p>
+      <p id="waitNote" class="text-xs text-slate-400 leading-snug">—</p>
     </div>
 
     <!-- Live location + navigation -->
@@ -110,34 +135,67 @@
       </a>
     </div>
 
-    <!-- ACTION BUTTONS -->
-    <div class="space-y-2.5">
-      <button id="btnAccept" class="action-btn w-full bg-orange-600 hover:bg-orange-700 text-white font-black py-4 rounded-2xl text-sm uppercase tracking-wider shadow-lg shadow-orange-600/30 disabled:opacity-30 disabled:shadow-none transition flex items-center justify-center space-x-2">
-        <i class="fa-solid fa-hand"></i><span>Accept Trip</span>
-      </button>
-
-      <button id="btnEnroute" class="action-btn w-full bg-sky-600 hover:bg-sky-700 text-white font-black py-4 rounded-2xl text-sm uppercase tracking-wider shadow-lg shadow-sky-600/30 disabled:opacity-30 disabled:shadow-none transition flex items-center justify-center space-x-2">
-        <i class="fa-solid fa-truck-fast"></i><span>I'm En Route</span>
-      </button>
-
-      <button id="btnArrived" class="action-btn w-full bg-amber-600 hover:bg-amber-700 text-white font-black py-4 rounded-2xl text-sm uppercase tracking-wider shadow-lg shadow-amber-600/30 disabled:opacity-30 disabled:shadow-none transition flex items-center justify-center space-x-2">
-        <i class="fa-solid fa-location-dot"></i><span>I've Arrived</span>
-      </button>
-
-      <button id="btnComplete" class="action-btn w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black py-4 rounded-2xl text-sm uppercase tracking-wider shadow-lg shadow-emerald-600/30 disabled:opacity-30 disabled:shadow-none transition flex items-center justify-center space-x-2">
-        <i class="fa-solid fa-check-double"></i><span>Complete Trip</span>
-      </button>
+    <!-- Return pending notice -->
+    <div id="returnPendingCard" class="hidden rounded-2xl border border-amber-500/40 bg-amber-500/10 text-amber-100 p-4 text-sm space-y-2">
+      <p class="font-bold"><i class="fa-solid fa-hourglass-half mr-1"></i> Waiting for the customer to approve the return</p>
+      <p id="returnPendingInfo" class="text-xs opacity-90">—</p>
+      <button id="btnCancelReturn" type="button" class="text-xs font-bold underline">Cancel the return request</button>
     </div>
 
-    <p class="text-[10px] text-slate-500 text-center pt-2">Tap the button that matches your current status. Client sees updates live.</p>
+    <!-- Extra charges due -->
+    <div id="extrasCard" class="hidden rounded-2xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-100 p-4 text-sm space-y-1">
+      <p class="font-bold"><i class="fa-solid fa-receipt mr-1"></i> Extra charges due from the customer</p>
+      <p id="extrasLines" class="text-xs opacity-90">—</p>
+      <p class="text-xs opacity-80">The customer got an SMS with a card link. If they pay you cash instead, tap "Cash received". Waiting and return charges are 100% yours (no commission).</p>
+    </div>
 
-    <!-- Error / status toast -->
-    <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-950 border border-slate-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl z-50"></div>
+    <!-- Completed summary -->
+    <div id="doneCard" class="hidden rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm space-y-1">
+      <p class="font-black text-emerald-300"><i class="fa-solid fa-circle-check mr-1"></i> Trip completed</p>
+      <div id="doneLines" class="text-xs text-emerald-100/90 space-y-0.5"></div>
+    </div>
+
+    <!-- ACTIONS -->
+    <div class="space-y-2.5">
+      <button id="btnPrimary" type="button" class="hidden w-full text-white font-black py-4 rounded-2xl text-sm uppercase tracking-wider shadow-lg transition flex items-center justify-center space-x-2 disabled:opacity-40">
+        <i id="btnPrimaryIcon" class="fa-solid fa-hand"></i><span id="btnPrimaryLabel">—</span>
+      </button>
+
+      <!-- Proof of delivery -->
+      <div id="podBox" class="hidden bg-slate-800/80 rounded-2xl border border-slate-700 p-4 space-y-2">
+        <div class="flex items-center justify-between">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Proof of delivery</p>
+          <span id="podState" class="text-[10px] font-black uppercase text-slate-400">No photo yet</span>
+        </div>
+        <p class="text-xs text-slate-400 leading-snug">Take a photo of the signed delivery note or the delivered goods. It protects you if there is a dispute.</p>
+        <label id="podLabel" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center space-x-2 cursor-pointer">
+          <i class="fa-solid fa-camera"></i><span id="podLabelText">Take photo</span>
+          <input id="podInput" type="file" accept="image/*" capture="environment" class="hidden">
+        </label>
+      </div>
+
+      <!-- Return / rejected items / paperwork -->
+      <div id="returnBox" class="hidden bg-slate-800/80 rounded-2xl border border-slate-700 p-4 space-y-2">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Paperwork or rejected items to bring back?</p>
+        <p class="text-xs text-slate-400 leading-snug">The customer sees the price and approves it first. If they decline, you can still complete the trip.</p>
+        <button id="btnReturnToggle" type="button" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center space-x-2">
+          <i class="fa-solid fa-rotate-left"></i><span>Request return trip</span>
+        </button>
+        <div id="returnForm" class="hidden space-y-2">
+          <textarea id="returnNote" rows="2" maxlength="300" placeholder="What is going back? (e.g. signed paperwork, 2 rejected boxes)" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-sm text-white placeholder-slate-500 outline-none focus:ring-2 focus:ring-orange-500"></textarea>
+          <button id="btnReturnSend" type="button" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-black py-3 rounded-xl text-xs uppercase tracking-wider">Send request to customer</button>
+        </div>
+      </div>
+    </div>
+
+    <p id="footHint" class="text-[10px] text-slate-500 text-center pt-2">The customer sees every step live.</p>
+
+    <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-950 border border-slate-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl z-50 max-w-[90vw] text-center"></div>
   </main>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, doc, onSnapshot, updateDoc, increment, deleteField } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyABtMzUk8hZ0fJgPG3Osz2lQ64RkmBS3kw",
@@ -151,39 +209,114 @@
     const db = getFirestore(app);
 
     const $ = (id) => document.getElementById(id);
-    const ref = new URLSearchParams(location.search).get('ref');
-    const toastEl = $('toast');
+    const params = new URLSearchParams(location.search);
+    const ref = params.get('ref');
+    const token = params.get('t');
 
-    if (!ref) {
-      $('refBadge').textContent = 'No booking ref';
-      alert('Missing ?ref= in URL. Open the link from the SMS.');
-    } else {
-      $('refBadge').textContent = `Ref: ${ref}`;
+    // All status changes, location and money go through the server with the private token in the SMS link.
+    // This page only READS from Firestore.
+    async function api(path, body) {
+      const r = await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ref, token, ...body })
+      });
+      let data = {};
+      try { data = await r.json(); } catch (e) {}
+      if (!r.ok) {
+        const err = new Error(data.error || ('Request failed (' + r.status + ')'));
+        err.status = r.status;
+        throw err;
+      }
+      return data;
     }
 
-    const bookingRef = ref ? doc(db, 'bookings', ref) : null;
-
-    const FLOW = ['Paid', 'Assigned', 'En Route', 'Arrived', 'Completed'];
-    const BTN_ORDER = ['btnAccept', 'btnEnroute', 'btnArrived', 'btnComplete'];
-    const STATUS_MAP = {
-      'Paid':      { pill: 'AWAITING ACCEPT', next: 'Assigned' },
-      'Assigned':  { pill: 'ASSIGNED',        next: 'En Route' },
-      'En Route':  { pill: 'EN ROUTE',        next: 'Arrived' },
-      'Arrived':   { pill: 'ARRIVED',         next: 'Completed' },
-      'Completed': { pill: 'COMPLETED',       next: null }
+    const LIVE = ['En Route', 'Arrived', 'In Transit', 'At Dropoff', 'Return Pending', 'Returning'];
+    const PRIMARY = {
+      'Paid':             { action: 'accept',          label: 'Accept Trip',                 icon: 'fa-hand',             cls: 'bg-orange-600 hover:bg-orange-700 shadow-orange-600/30' },
+      'Assigned':         { action: 'enroute',         label: "I'm En Route to Pickup",      icon: 'fa-truck-fast',       cls: 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' },
+      'En Route':         { action: 'arrived_pickup',  label: "I've Arrived at Pickup",      icon: 'fa-location-dot',     cls: 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/30' },
+      'Arrived':          { action: 'loaded',          label: 'Loaded: Start Trip',          icon: 'fa-boxes-packing',    cls: 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/30' },
+      'In Transit':       { action: 'arrived_dropoff', label: "I've Arrived at Drop-off",    icon: 'fa-flag-checkered',   cls: 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/30' },
+      'At Dropoff':       { action: 'deliver',         label: 'Delivered: Complete Trip',    icon: 'fa-check-double',     cls: 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/30' },
+      'Returning':        { action: 'returned',        label: 'Items Returned to Pickup',    icon: 'fa-rotate-left',      cls: 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/30' },
+      'Awaiting Payment': { action: 'cash_received',   label: 'Cash Received',               icon: 'fa-money-bill-wave',  cls: 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/30' }
+    };
+    const PILL = {
+      'Pending Payment': ['AWAITING PAYMENT', 'red'], 'Paid': ['AWAITING ACCEPT', 'orange'], 'Assigned': ['ASSIGNED', 'orange'],
+      'En Route': ['EN ROUTE', 'sky'], 'Arrived': ['AT PICKUP: LOADING', 'amber'], 'In Transit': ['IN TRANSIT', 'indigo'],
+      'At Dropoff': ['AT DROP-OFF', 'amber'], 'Return Pending': ['RETURN PENDING', 'amber'], 'Returning': ['RETURNING ITEMS', 'sky'],
+      'Awaiting Payment': ['EXTRAS DUE', 'emerald'], 'Completed': ['COMPLETED', 'emerald']
+    };
+    const PILL_CLS = {
+      red: 'bg-red-500/20 text-red-400 border-red-500/30', orange: 'bg-orange-500/20 text-orange-400 border-orange-500/30',
+      sky: 'bg-sky-500/20 text-sky-400 border-sky-500/30', amber: 'bg-amber-500/20 text-amber-400 border-amber-500/30',
+      indigo: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30', emerald: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
     };
 
     let current = {};
     let busy = false;
+    const toastEl = $('toast');
 
     function showToast(msg, ok = true) {
       toastEl.textContent = msg;
-      toastEl.className = `fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl z-50 border ${
-        ok ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-red-600 border-red-500 text-white'
-      }`;
+      toastEl.className = 'fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl z-50 border max-w-[90vw] text-center ' +
+        (ok ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-red-600 border-red-500 text-white');
       clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3000);
+      window.__toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 4000);
     }
+    function toDate(ts) {
+      if (!ts) return null;
+      if (typeof ts.toDate === 'function') return ts.toDate();
+      if (typeof ts.seconds === 'number') return new Date(ts.seconds * 1000);
+      return null;
+    }
+    function rand(n) { return 'R' + (Number(n) || 0).toFixed(0); }
+
+    if (!ref) { $('refBadge').textContent = 'No booking ref'; $('linkProblem').classList.remove('hidden'); }
+    else { $('refBadge').textContent = 'Ref: ' + ref; }
+    if (ref && !token) $('linkProblem').classList.remove('hidden');
+
+    // =====================================================
+    // WAITING TIMER (display only; the server calculates the real charge from its own timestamps)
+    // =====================================================
+    function waitInfo(b) {
+      let start = null, label = '';
+      if (b.status === 'Arrived') { start = toDate(b.arrivedPickupAt || b.arrivedAt); label = 'Loading time at pickup'; }
+      else if (b.status === 'At Dropoff' || b.status === 'Return Pending') { start = toDate(b.arrivedDropoffAt); label = 'Offloading time at drop-off'; }
+      return start ? { start, label } : null;
+    }
+    function helperTotal(b) { return Number(b.assistantCount ?? b.assistantsRequested ?? 0) || 0; }
+
+    function updateWaitCard() {
+      const b = current;
+      const info = waitInfo(b);
+      const card = $('waitCard');
+      if (!info) { card.classList.add('hidden'); return; }
+      card.classList.remove('hidden');
+      const rule = b.waitRule || { free: 30, rate: 50, helperRate: 25 };
+      const helpers = helperTotal(b);
+      const secs = Math.max(0, Math.floor((Date.now() - info.start.getTime()) / 1000));
+      const mins = secs / 60;
+      const over = Math.max(0, mins - rule.free);
+      const blocks = over > 0 ? Math.ceil(over / 15) : 0;
+      const charge = blocks * rule.rate + blocks * helpers * (rule.helperRate ?? 25);
+
+      $('waitTitle').textContent = info.label;
+      $('waitClock').textContent = String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0');
+      const badge = $('waitBadge');
+      if (blocks === 0) {
+        badge.textContent = 'Free time';
+        badge.className = 'text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+        $('waitNote').textContent = Math.max(0, Math.ceil(rule.free - mins)) + ' min of free waiting left. After that: ' + rand(rule.rate) + ' per 15 min' +
+          (helpers ? ' + ' + rand(rule.helperRate ?? 25) + ' per helper per 15 min' : '') + '.';
+      } else {
+        badge.textContent = 'Charging: ' + rand(charge);
+        badge.className = 'text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30';
+        $('waitNote').textContent = blocks + ' block(s) of 15 min so far = ' + rand(charge) + ' (all yours). Billed when the step is confirmed.';
+      }
+    }
+    setInterval(updateWaitCard, 1000);
 
     // =====================================================
     // LIVE LOCATION SHARING (Geolocation API + Wake Lock)
@@ -197,162 +330,193 @@
       $('btnShare').className = 'text-white text-xs font-black uppercase tracking-wider px-4 py-2.5 rounded-xl ' +
         (sharing ? 'bg-slate-600 hover:bg-slate-500' : 'bg-sky-600 hover:bg-sky-700');
     }
-
-    async function acquireWakeLock() {
-      try {
-        if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
-      } catch (e) { /* not supported or denied, sharing still works while screen is on */ }
-    }
-    function releaseWakeLock() {
-      try { if (wakeLock) wakeLock.release(); } catch (e) {}
-      wakeLock = null;
-    }
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && sharing) acquireWakeLock();
-    });
+    async function acquireWakeLock() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
+    function releaseWakeLock() { try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null; }
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sharing) acquireWakeLock(); });
 
     async function onPosition(pos) {
       const now = Date.now();
-      if (now - lastWrite < 6000) return;   // at most one write every ~6s
+      if (now - lastWrite < 6000) return;
       lastWrite = now;
       const c = pos.coords;
       try {
-        await updateDoc(bookingRef, {
-          driverLocation: {
-            lat: c.latitude,
-            lng: c.longitude,
-            heading: Number.isFinite(c.heading) ? c.heading : null,
-            speed: Number.isFinite(c.speed) ? c.speed : null,
-            accuracy: Number.isFinite(c.accuracy) ? c.accuracy : null,
-            updatedAt: new Date()
-          }
-        });
+        await api('/api/driver/location', { lat: c.latitude, lng: c.longitude, heading: c.heading, speed: c.speed, accuracy: c.accuracy });
         setLocStatus('Sharing · ' + new Date().toLocaleTimeString(), true);
       } catch (e) {
-        setLocStatus('Could not send location', false);
+        if (e.status === 409) stopSharing();
+        else setLocStatus('Could not send location', false);
       }
     }
-
     function onPositionError(err) {
-      if (err.code === 1) {
-        stopSharing(false);
-        setLocStatus('Location permission denied. Allow it in your browser settings.', false);
-        showToast('Location permission denied', false);
-      } else if (err.code === 2) {
-        setLocStatus('Location unavailable (check GPS)', false);
-      } else {
-        setLocStatus('Waiting for GPS…', false);
-      }
+      if (err.code === 1) { stopSharing(); setLocStatus('Location permission denied. Allow it in your browser settings.', false); showToast('Location permission denied', false); }
+      else if (err.code === 2) setLocStatus('Location unavailable (check GPS)', false);
+      else setLocStatus('Waiting for GPS…', false);
     }
-
     function startSharing() {
-      if (!bookingRef || sharing) return;
-      if (!('geolocation' in navigator)) {
-        showToast('This device does not support location', false);
-        return;
-      }
+      if (sharing || !token) return;
+      if (!('geolocation' in navigator)) { showToast('This device does not support location', false); return; }
       sharing = true;
       setLocStatus('Starting…', false);
-      watchId = navigator.geolocation.watchPosition(onPosition, onPositionError, {
-        enableHighAccuracy: true, maximumAge: 5000, timeout: 20000
-      });
+      watchId = navigator.geolocation.watchPosition(onPosition, onPositionError, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
       acquireWakeLock();
     }
-
-    async function stopSharing(clearFromBooking) {
+    function stopSharing() {
       if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-      watchId = null;
-      sharing = false;
-      releaseWakeLock();
+      watchId = null; sharing = false; releaseWakeLock();
       setLocStatus('Not sharing', false);
-      if (clearFromBooking && bookingRef) {
-        try { await updateDoc(bookingRef, { driverLocation: deleteField() }); } catch (e) {}
-      }
     }
-
-    $('btnShare').addEventListener('click', () => {
-      if (sharing) stopSharing(true); else startSharing();
-    });
+    $('btnShare').addEventListener('click', () => { if (sharing) stopSharing(); else startSharing(); });
 
     function updateNavButton(b) {
-      const status = b.status;
-      const toPickup = ['Paid', 'Assigned', 'En Route'].includes(status);
+      const toDrop = ['In Transit', 'At Dropoff', 'Return Pending'].includes(b.status);
       let dest;
-      if (toPickup) {
-        dest = (typeof b.pickupLat === 'number' && typeof b.pickupLng === 'number')
-          ? `${b.pickupLat},${b.pickupLng}` : (b.pickup || '');
-      } else {
-        dest = b.dropoff || '';
-      }
-      $('navLabel').textContent = toPickup ? 'Navigate to pickup' : 'Navigate to drop-off';
-      $('navBtn').href = dest
-        ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}&travelmode=driving`
-        : '#';
+      if (!toDrop) dest = (typeof b.pickupLat === 'number' && typeof b.pickupLng === 'number') ? b.pickupLat + ',' + b.pickupLng : (b.pickup || '');
+      else dest = b.dropoff || '';
+      $('navLabel').textContent = toDrop ? 'Navigate to drop-off' : 'Navigate to pickup';
+      $('navBtn').href = dest ? 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest) + '&travelmode=driving' : '#';
     }
+
+    // =====================================================
+    // PROOF OF DELIVERY PHOTO
+    // =====================================================
+    function loadImg(file) {
+      return new Promise((res, rej) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); res(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Could not read the photo. Try again.')); };
+        img.src = url;
+      });
+    }
+    async function toJpeg(file) {
+      const img = await loadImg(file);
+      const max = 1280;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      let q = 0.8, data = c.toDataURL('image/jpeg', q);
+      while (data.length > 1100000 && q > 0.4) { q -= 0.1; data = c.toDataURL('image/jpeg', q); }
+      return data;
+    }
+    $('podInput').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file || busy) return;
+      busy = true;
+      $('podLabelText').textContent = 'Uploading…';
+      try {
+        const photo = await toJpeg(file);
+        await api('/api/driver/pod', { photo });
+        showToast('Proof photo saved');
+      } catch (err) {
+        showToast(err.message, false);
+      } finally {
+        busy = false;
+        render(current);
+      }
+    });
 
     // =====================================================
     // RENDER
     // =====================================================
     function render(b) {
       current = b;
+      const status = b.status || 'Pending Payment';
+      const helpers = helperTotal(b);
 
-      if (b.driverName) {
-        $('assignedDriverName').textContent = b.driverName;
-        $('assignedPlate').textContent = b.vehiclePlate || 'No Plate';
-      } else {
-        $('assignedDriverName').textContent = 'Driver not recorded on this booking';
-        $('assignedPlate').textContent = '—';
-      }
+      if (b.driverName) { $('assignedDriverName').textContent = b.driverName; $('assignedPlate').textContent = b.vehiclePlate || 'No Plate'; }
+      else { $('assignedDriverName').textContent = 'Driver not recorded on this booking'; $('assignedPlate').textContent = '—'; }
 
       $('vehicleType').textContent = (b.vehicleType || '—').toString().toUpperCase();
       $('pickupText').textContent = b.pickup || '—';
       $('dropoffText').textContent = b.dropoff || '—';
       $('fareText').textContent = b.estimatedFare || '—';
-      $('helpersText').textContent = b.assistantCount ?? b.assistantsRequested ?? 0;
+      $('helpersText').textContent = helpers;
       $('distText').textContent = b.estimatedDistanceKm || '—';
+
+      // Helpers banner: the driver brings them
+      const hb = $('helpersBanner');
+      const showHelpers = helpers > 0 && !['Completed', 'Awaiting Payment', 'Returning'].includes(status);
+      hb.classList.toggle('hidden', !showHelpers);
+      if (showHelpers) $('helpersTitle').textContent = 'Bring ' + helpers + ' helper' + (helpers > 1 ? 's' : '') + ' with you';
 
       const phone = b.phone || '';
       $('clientPhone').textContent = phone || '—';
       if (phone) {
         const intl = phone.replace(/\s+/g, '').replace(/^0/, '27');
-        $('callClientBtn').href = `tel:${phone}`;
-        $('waClientBtn').href = `https://wa.me/${intl}`;
+        $('callClientBtn').href = 'tel:' + phone;
+        $('waClientBtn').href = 'https://wa.me/' + intl;
       }
 
-      const status = b.status || 'Pending Payment';
-      const cfg = STATUS_MAP[status] || { pill: status.toUpperCase(), next: null };
+      const pill = PILL[status] || [status.toUpperCase(), 'orange'];
+      $('statusPill').textContent = pill[0];
+      $('statusPill').className = 'text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg border ' + PILL_CLS[pill[1]];
 
-      const pill = $('statusPill');
-      pill.textContent = cfg.pill;
-      pill.className = 'text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg border';
-      if (status === 'Completed') pill.classList.add('bg-emerald-500/20', 'text-emerald-400', 'border-emerald-500/30');
-      else if (status === 'Arrived') pill.classList.add('bg-amber-500/20', 'text-amber-400', 'border-amber-500/30');
-      else if (status === 'En Route') pill.classList.add('bg-sky-500/20', 'text-sky-400', 'border-sky-500/30');
-      else if (status === 'Pending Payment') pill.classList.add('bg-red-500/20', 'text-red-400', 'border-red-500/30');
-      else pill.classList.add('bg-orange-500/20', 'text-orange-400', 'border-orange-500/30');
-
-      BTN_ORDER.forEach(id => $(id).disabled = true);
-      const idx = FLOW.indexOf(status);
-      if (!busy && idx >= 0 && idx < FLOW.length - 1) {
-        const nextBtn = BTN_ORDER[idx];
-        if (nextBtn) $(nextBtn).disabled = false;
+      // Primary button
+      const p = PRIMARY[status];
+      const btn = $('btnPrimary');
+      if (p && token) {
+        btn.classList.remove('hidden');
+        btn.className = 'w-full text-white font-black py-4 rounded-2xl text-sm uppercase tracking-wider shadow-lg transition flex items-center justify-center space-x-2 disabled:opacity-40 ' + p.cls;
+        $('btnPrimaryIcon').className = 'fa-solid ' + p.icon;
+        $('btnPrimaryLabel').textContent = p.label;
+        btn.disabled = busy;
+        btn.dataset.action = p.action;
+      } else {
+        btn.classList.add('hidden');
       }
 
-      // Location card only while the trip is active
-      const active = ['Assigned', 'En Route', 'Arrived'].includes(status);
+      // Proof photo + return request (at the drop-off)
+      const atDrop = ['At Dropoff', 'Return Pending', 'Returning', 'Awaiting Payment'].includes(status);
+      $('podBox').classList.toggle('hidden', !(atDrop && token));
+      if (b.hasProof) { $('podState').textContent = 'Saved ✓'; $('podState').className = 'text-[10px] font-black uppercase text-emerald-400'; $('podLabelText').textContent = 'Retake photo'; }
+      else { $('podState').textContent = 'No photo yet'; $('podState').className = 'text-[10px] font-black uppercase text-slate-400'; $('podLabelText').textContent = 'Take photo'; }
+      $('returnBox').classList.toggle('hidden', !(status === 'At Dropoff' && token));
+
+      // Return pending
+      const rp = status === 'Return Pending';
+      $('returnPendingCard').classList.toggle('hidden', !rp);
+      if (rp) $('returnPendingInfo').textContent = (b.returnRequest?.note ? '"' + b.returnRequest.note + '". ' : '') + 'Return fee shown to the customer: ' + rand(b.returnRequest?.fareRand) + '. The waiting clock keeps running until they decide.';
+
+      // Extras due
+      const ex = status === 'Awaiting Payment' && b.extras;
+      $('extrasCard').classList.toggle('hidden', !ex);
+      if (ex) {
+        const lines = [];
+        if (b.extras.waitingRand) lines.push('Waiting time: ' + rand(b.extras.waitingRand));
+        if (b.extras.returnRand) lines.push('Return trip: ' + rand(b.extras.returnRand));
+        lines.push('Total: ' + rand(b.extras.totalRand));
+        $('extrasLines').textContent = lines.join('  ·  ');
+      }
+
+      // Completed summary
+      const done = status === 'Completed';
+      $('doneCard').classList.toggle('hidden', !done);
+      if (done) {
+        const e = b.earnings || {};
+        const rows = [];
+        if (e.tripFare != null) rows.push('Trip fare: ' + rand(e.tripFare));
+        if (e.commission != null) rows.push('Commission (12% of trip fare): -' + rand(e.commission));
+        if (e.extrasCard) rows.push('Extras paid by card: +' + rand(e.extrasCard));
+        if (e.extrasCash) rows.push('Extras paid in cash (you hold this): ' + rand(e.extrasCash));
+        if (e.driverCredit != null) rows.push('<strong>Added to your wallet: ' + rand(e.driverCredit) + '</strong>');
+        $('doneLines').innerHTML = rows.map(r => '<p>' + r + '</p>').join('');
+      }
+
+      // Location
+      const active = ['Assigned'].concat(LIVE).includes(status);
       $('locCard').classList.toggle('hidden', !active);
       if (active) updateNavButton(b);
-      if (status === 'Completed' && sharing) stopSharing(true);
-      if (!active && status !== 'Completed' && sharing) stopSharing(false);
+      if (!LIVE.includes(status) && sharing) stopSharing();
+
+      updateWaitCard();
     }
 
-    if (bookingRef) {
-      onSnapshot(bookingRef, (snap) => {
+    if (ref) {
+      onSnapshot(doc(db, 'bookings', ref), (snap) => {
         $('connDot').className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse';
-        if (!snap.exists()) {
-          showToast('Booking not found', false);
-          return;
-        }
+        if (!snap.exists()) { showToast('Booking not found', false); return; }
         render(snap.data());
       }, (err) => {
         $('connDot').className = 'w-2.5 h-2.5 rounded-full bg-red-500';
@@ -361,56 +525,46 @@
     }
 
     // =====================================================
-    // STATUS ACTIONS
+    // ACTIONS (all go to the server)
     // =====================================================
-    async function advanceTo(targetStatus) {
-      if (!bookingRef || busy) return;
+    const CONFIRM = {
+      loaded: () => 'Is everything loaded? Waiting time at the pickup stops now.',
+      arrived_dropoff: () => null,
+      deliver: (b) => b.hasProof
+        ? 'Confirm the goods are delivered? Waiting time at the drop-off stops now.'
+        : 'You have not added a proof photo. Complete the trip anyway?',
+      returned: () => 'Confirm the items are back at the pickup?',
+      cash_received: (b) => 'Confirm you received ' + rand(b.extras?.totalRand) + ' in cash from the customer?'
+    };
+
+    async function doAction(action, extra = {}) {
+      if (busy) return;
+      const c = CONFIRM[action] ? CONFIRM[action](current) : null;
+      if (c && !window.confirm(c)) return;
       busy = true;
-      BTN_ORDER.forEach(id => $(id).disabled = true);
-
-      const patch = { status: targetStatus, updatedAt: new Date() };
-      if (targetStatus === 'En Route') patch.enrouteAt = new Date();
-      if (targetStatus === 'Arrived') patch.arrivedAt = new Date();
-      if (targetStatus === 'Completed') {
-        patch.completedAt = new Date();
-        patch.driverLocation = deleteField();   // stop exposing the location once the trip is done
-      }
-
+      $('btnPrimary').disabled = true;
       try {
-        await updateDoc(bookingRef, patch);
-
-        if (targetStatus === 'En Route') startSharing();
-
-        if (targetStatus === 'Completed') {
-          await stopSharing(false);
-
-          // Free up the driver and add the fare to their wallet
-          if (current.driverId) {
-            let fareAmount = 0;
-            if (current.estimatedFare) {
-              fareAmount = parseFloat(String(current.estimatedFare).replace(/[^0-9.]/g, '')) || 0;
-            }
-            await updateDoc(doc(db, 'drivers', current.driverId), {
-              status: 'online',
-              walletBalance: increment(fareAmount),
-              totalTrips: increment(1)
-            });
-          }
-        }
-
-        showToast('Updated → ' + targetStatus);
+        await api('/api/driver/action', { action, ...extra });
+        if (action === 'enroute') startSharing();
+        showToast('Done');
       } catch (e) {
-        showToast('Update failed: ' + e.message, false);
+        showToast(e.message, false);
       } finally {
         busy = false;
         render(current);
       }
     }
 
-    $('btnAccept').addEventListener('click', () => advanceTo('Assigned'));
-    $('btnEnroute').addEventListener('click', () => advanceTo('En Route'));
-    $('btnArrived').addEventListener('click', () => advanceTo('Arrived'));
-    $('btnComplete').addEventListener('click', () => advanceTo('Completed'));
+    $('btnPrimary').addEventListener('click', () => { const a = $('btnPrimary').dataset.action; if (a) doAction(a); });
+    $('btnReturnToggle').addEventListener('click', () => $('returnForm').classList.toggle('hidden'));
+    $('btnReturnSend').addEventListener('click', async () => {
+      const note = $('returnNote').value.trim();
+      if (!note) { showToast('Say what is going back', false); return; }
+      await doAction('request_return', { note });
+      $('returnNote').value = '';
+      $('returnForm').classList.add('hidden');
+    });
+    $('btnCancelReturn').addEventListener('click', () => doAction('cancel_return'));
   </script>
 </body>
 </html>
