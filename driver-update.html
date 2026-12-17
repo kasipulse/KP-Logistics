@@ -76,6 +76,23 @@
       </div>
     </div>
 
+    <!-- Live location + navigation -->
+    <div id="locCard" class="hidden bg-slate-800/80 rounded-3xl border border-slate-700 p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Live Location</p>
+          <p id="locStatus" class="text-sm font-bold text-slate-200 mt-0.5">Not sharing</p>
+        </div>
+        <button id="btnShare" type="button" class="bg-sky-600 hover:bg-sky-700 text-white text-xs font-black uppercase tracking-wider px-4 py-2.5 rounded-xl">
+          Start sharing
+        </button>
+      </div>
+      <a id="navBtn" href="#" target="_blank" rel="noopener" class="w-full bg-white text-slate-900 font-black py-3 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center space-x-2">
+        <i class="fa-solid fa-diamond-turn-right"></i><span id="navLabel">Navigate in Google Maps</span>
+      </a>
+      <p class="text-[10px] text-slate-500 leading-snug">Your location is shared with the customer only while you are on this trip. Keep this screen open while driving; sharing pauses if the phone locks or you switch apps.</p>
+    </div>
+
     <!-- Client contact -->
     <div class="bg-slate-800/80 rounded-3xl border border-slate-700 p-4 flex items-center space-x-3">
       <div class="w-11 h-11 rounded-full bg-slate-900 text-orange-500 flex items-center justify-center text-sm font-black">
@@ -120,7 +137,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, doc, onSnapshot, updateDoc, increment, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, doc, onSnapshot, updateDoc, increment, deleteField } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyABtMzUk8hZ0fJgPG3Osz2lQ64RkmBS3kw",
@@ -133,16 +150,15 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
 
+    const $ = (id) => document.getElementById(id);
     const ref = new URLSearchParams(location.search).get('ref');
-    const refBadge = document.getElementById('refBadge');
-    const connDot = document.getElementById('connDot');
-    const toastEl = document.getElementById('toast');
+    const toastEl = $('toast');
 
     if (!ref) {
-      refBadge.textContent = 'No booking ref';
+      $('refBadge').textContent = 'No booking ref';
       alert('Missing ?ref= in URL. Open the link from the SMS.');
     } else {
-      refBadge.textContent = `Ref: ${ref}`;
+      $('refBadge').textContent = `Ref: ${ref}`;
     }
 
     const bookingRef = ref ? doc(db, 'bookings', ref) : null;
@@ -158,6 +174,7 @@
     };
 
     let current = {};
+    let busy = false;
 
     function showToast(msg, ok = true) {
       toastEl.textContent = msg;
@@ -165,103 +182,235 @@
         ok ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-red-600 border-red-500 text-white'
       }`;
       clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2500);
+      window.__toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 3000);
     }
 
+    // =====================================================
+    // LIVE LOCATION SHARING (Geolocation API + Wake Lock)
+    // =====================================================
+    let watchId = null, lastWrite = 0, wakeLock = null, sharing = false;
+
+    function setLocStatus(text, active) {
+      $('locStatus').textContent = text;
+      $('locStatus').className = 'text-sm font-bold mt-0.5 ' + (active ? 'text-emerald-400' : 'text-slate-200');
+      $('btnShare').textContent = sharing ? 'Stop sharing' : 'Start sharing';
+      $('btnShare').className = 'text-white text-xs font-black uppercase tracking-wider px-4 py-2.5 rounded-xl ' +
+        (sharing ? 'bg-slate-600 hover:bg-slate-500' : 'bg-sky-600 hover:bg-sky-700');
+    }
+
+    async function acquireWakeLock() {
+      try {
+        if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+      } catch (e) { /* not supported or denied, sharing still works while screen is on */ }
+    }
+    function releaseWakeLock() {
+      try { if (wakeLock) wakeLock.release(); } catch (e) {}
+      wakeLock = null;
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && sharing) acquireWakeLock();
+    });
+
+    async function onPosition(pos) {
+      const now = Date.now();
+      if (now - lastWrite < 6000) return;   // at most one write every ~6s
+      lastWrite = now;
+      const c = pos.coords;
+      try {
+        await updateDoc(bookingRef, {
+          driverLocation: {
+            lat: c.latitude,
+            lng: c.longitude,
+            heading: Number.isFinite(c.heading) ? c.heading : null,
+            speed: Number.isFinite(c.speed) ? c.speed : null,
+            accuracy: Number.isFinite(c.accuracy) ? c.accuracy : null,
+            updatedAt: new Date()
+          }
+        });
+        setLocStatus('Sharing · ' + new Date().toLocaleTimeString(), true);
+      } catch (e) {
+        setLocStatus('Could not send location', false);
+      }
+    }
+
+    function onPositionError(err) {
+      if (err.code === 1) {
+        stopSharing(false);
+        setLocStatus('Location permission denied. Allow it in your browser settings.', false);
+        showToast('Location permission denied', false);
+      } else if (err.code === 2) {
+        setLocStatus('Location unavailable (check GPS)', false);
+      } else {
+        setLocStatus('Waiting for GPS…', false);
+      }
+    }
+
+    function startSharing() {
+      if (!bookingRef || sharing) return;
+      if (!('geolocation' in navigator)) {
+        showToast('This device does not support location', false);
+        return;
+      }
+      sharing = true;
+      setLocStatus('Starting…', false);
+      watchId = navigator.geolocation.watchPosition(onPosition, onPositionError, {
+        enableHighAccuracy: true, maximumAge: 5000, timeout: 20000
+      });
+      acquireWakeLock();
+    }
+
+    async function stopSharing(clearFromBooking) {
+      if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+      sharing = false;
+      releaseWakeLock();
+      setLocStatus('Not sharing', false);
+      if (clearFromBooking && bookingRef) {
+        try { await updateDoc(bookingRef, { driverLocation: deleteField() }); } catch (e) {}
+      }
+    }
+
+    $('btnShare').addEventListener('click', () => {
+      if (sharing) stopSharing(true); else startSharing();
+    });
+
+    function updateNavButton(b) {
+      const status = b.status;
+      const toPickup = ['Paid', 'Assigned', 'En Route'].includes(status);
+      let dest;
+      if (toPickup) {
+        dest = (typeof b.pickupLat === 'number' && typeof b.pickupLng === 'number')
+          ? `${b.pickupLat},${b.pickupLng}` : (b.pickup || '');
+      } else {
+        dest = b.dropoff || '';
+      }
+      $('navLabel').textContent = toPickup ? 'Navigate to pickup' : 'Navigate to drop-off';
+      $('navBtn').href = dest
+        ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}&travelmode=driving`
+        : '#';
+    }
+
+    // =====================================================
+    // RENDER
+    // =====================================================
     function render(b) {
       current = b;
 
       if (b.driverName) {
-        document.getElementById('assignedDriverName').textContent = b.driverName;
-        document.getElementById('assignedPlate').textContent = b.vehiclePlate || 'No Plate';
+        $('assignedDriverName').textContent = b.driverName;
+        $('assignedPlate').textContent = b.vehiclePlate || 'No Plate';
+      } else {
+        $('assignedDriverName').textContent = 'Driver not recorded on this booking';
+        $('assignedPlate').textContent = '—';
       }
 
-      document.getElementById('vehicleType').textContent = (b.vehicleType || '—').toString().toUpperCase();
-      document.getElementById('pickupText').textContent = b.pickup || '—';
-      document.getElementById('dropoffText').textContent = b.dropoff || '—';
-      document.getElementById('fareText').textContent = b.estimatedFare || '—';
-      document.getElementById('helpersText').textContent = b.assistantsRequested || 0;
-      document.getElementById('distText').textContent = b.estimatedDistanceKm || '—';
+      $('vehicleType').textContent = (b.vehicleType || '—').toString().toUpperCase();
+      $('pickupText').textContent = b.pickup || '—';
+      $('dropoffText').textContent = b.dropoff || '—';
+      $('fareText').textContent = b.estimatedFare || '—';
+      $('helpersText').textContent = b.assistantCount ?? b.assistantsRequested ?? 0;
+      $('distText').textContent = b.estimatedDistanceKm || '—';
 
       const phone = b.phone || '';
-      document.getElementById('clientPhone').textContent = phone || '—';
+      $('clientPhone').textContent = phone || '—';
       if (phone) {
         const intl = phone.replace(/\s+/g, '').replace(/^0/, '27');
-        document.getElementById('callClientBtn').href = `tel:${phone}`;
-        document.getElementById('waClientBtn').href = `https://wa.me/${intl}`;
+        $('callClientBtn').href = `tel:${phone}`;
+        $('waClientBtn').href = `https://wa.me/${intl}`;
       }
 
       const status = b.status || 'Pending Payment';
       const cfg = STATUS_MAP[status] || { pill: status.toUpperCase(), next: null };
 
-      const pill = document.getElementById('statusPill');
+      const pill = $('statusPill');
       pill.textContent = cfg.pill;
       pill.className = 'text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg border';
-      if (status === 'Completed') pill.classList.add('bg-emerald-500/20','text-emerald-400','border-emerald-500/30');
-      else if (status === 'Arrived') pill.classList.add('bg-amber-500/20','text-amber-400','border-amber-500/30');
-      else if (status === 'En Route') pill.classList.add('bg-sky-500/20','text-sky-400','border-sky-500/30');
-      else if (status === 'Assigned') pill.classList.add('bg-orange-500/20','text-orange-400','border-orange-500/30');
-      else if (status === 'Pending Payment') pill.classList.add('bg-red-500/20','text-red-400','border-red-500/30');
-      else pill.classList.add('bg-orange-500/20','text-orange-400','border-orange-500/30');
+      if (status === 'Completed') pill.classList.add('bg-emerald-500/20', 'text-emerald-400', 'border-emerald-500/30');
+      else if (status === 'Arrived') pill.classList.add('bg-amber-500/20', 'text-amber-400', 'border-amber-500/30');
+      else if (status === 'En Route') pill.classList.add('bg-sky-500/20', 'text-sky-400', 'border-sky-500/30');
+      else if (status === 'Pending Payment') pill.classList.add('bg-red-500/20', 'text-red-400', 'border-red-500/30');
+      else pill.classList.add('bg-orange-500/20', 'text-orange-400', 'border-orange-500/30');
 
-      BTN_ORDER.forEach(id => document.getElementById(id).disabled = true);
+      BTN_ORDER.forEach(id => $(id).disabled = true);
       const idx = FLOW.indexOf(status);
-      if (idx >= 0 && idx < FLOW.length - 1) {
+      if (!busy && idx >= 0 && idx < FLOW.length - 1) {
         const nextBtn = BTN_ORDER[idx];
-        if (nextBtn) document.getElementById(nextBtn).disabled = false;
+        if (nextBtn) $(nextBtn).disabled = false;
       }
+
+      // Location card only while the trip is active
+      const active = ['Assigned', 'En Route', 'Arrived'].includes(status);
+      $('locCard').classList.toggle('hidden', !active);
+      if (active) updateNavButton(b);
+      if (status === 'Completed' && sharing) stopSharing(true);
+      if (!active && status !== 'Completed' && sharing) stopSharing(false);
     }
 
     if (bookingRef) {
       onSnapshot(bookingRef, (snap) => {
-        connDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse';
+        $('connDot').className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse';
         if (!snap.exists()) {
           showToast('Booking not found', false);
           return;
         }
         render(snap.data());
       }, (err) => {
-        connDot.className = 'w-2.5 h-2.5 rounded-full bg-red-500';
+        $('connDot').className = 'w-2.5 h-2.5 rounded-full bg-red-500';
         showToast('Live sync lost: ' + err.message, false);
       });
     }
 
+    // =====================================================
+    // STATUS ACTIONS
+    // =====================================================
     async function advanceTo(targetStatus) {
+      if (!bookingRef || busy) return;
+      busy = true;
+      BTN_ORDER.forEach(id => $(id).disabled = true);
+
       const patch = { status: targetStatus, updatedAt: new Date() };
-      
       if (targetStatus === 'En Route') patch.enrouteAt = new Date();
       if (targetStatus === 'Arrived') patch.arrivedAt = new Date();
-      if (targetStatus === 'Completed') patch.completedAt = new Date();
+      if (targetStatus === 'Completed') {
+        patch.completedAt = new Date();
+        patch.driverLocation = deleteField();   // stop exposing the location once the trip is done
+      }
 
       try {
         await updateDoc(bookingRef, patch);
-        
-        // If the trip is completed, free up the driver and add funds to their wallet
-        if (targetStatus === 'Completed' && current.driverId) {
-          // 1. Extract the fare amount (e.g., "R 448.00" -> 448)
-          let fareAmount = 0;
-          if (current.estimatedFare) {
-             fareAmount = parseFloat(current.estimatedFare.replace(/[^0-9.]/g, '')) || 0;
-          }
 
-          // 2. Free up the driver and update their wallet
-          await updateDoc(doc(db, 'drivers', current.driverId), {
-            status: 'online',
-            walletBalance: increment(fareAmount), // Add fare to wallet
-            totalTrips: increment(1)              // Increment trip count
-          });
+        if (targetStatus === 'En Route') startSharing();
+
+        if (targetStatus === 'Completed') {
+          await stopSharing(false);
+
+          // Free up the driver and add the fare to their wallet
+          if (current.driverId) {
+            let fareAmount = 0;
+            if (current.estimatedFare) {
+              fareAmount = parseFloat(String(current.estimatedFare).replace(/[^0-9.]/g, '')) || 0;
+            }
+            await updateDoc(doc(db, 'drivers', current.driverId), {
+              status: 'online',
+              walletBalance: increment(fareAmount),
+              totalTrips: increment(1)
+            });
+          }
         }
 
         showToast('Updated → ' + targetStatus);
       } catch (e) {
         showToast('Update failed: ' + e.message, false);
+      } finally {
+        busy = false;
+        render(current);
       }
     }
 
-    document.getElementById('btnAccept').addEventListener('click', () => advanceTo('Assigned'));
-    document.getElementById('btnEnroute').addEventListener('click', () => advanceTo('En Route'));
-    document.getElementById('btnArrived').addEventListener('click', () => advanceTo('Arrived'));
-    document.getElementById('btnComplete').addEventListener('click', () => advanceTo('Completed'));
+    $('btnAccept').addEventListener('click', () => advanceTo('Assigned'));
+    $('btnEnroute').addEventListener('click', () => advanceTo('En Route'));
+    $('btnArrived').addEventListener('click', () => advanceTo('Arrived'));
+    $('btnComplete').addEventListener('click', () => advanceTo('Completed'));
   </script>
 </body>
 </html>
