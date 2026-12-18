@@ -43,7 +43,6 @@ const db = admin.firestore();
 // SMS CONFIG (SMSMessenger)
 // ─────────────────────────────────────────────────────────────
 const SMS_BASE = 'https://sms1.smsmessenger.co.za/app/api/rest/v1';
-// .trim() + quote stripping protects against stray spaces/newlines/quotes pasted into Render
 const cleanEnv = (v) => String(v || '').trim().replace(/^["']|["']$/g, '').trim();
 const SMS_API_TOKEN = cleanEnv(process.env.SMS_API_TOKEN);
 const SMS_API_EMAIL = cleanEnv(process.env.SMS_API_EMAIL);
@@ -65,12 +64,11 @@ function escapeHtml(value) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// TRIP LIFECYCLE HELPERS: waiting time, returns, settlement
-// Keep BASE_PRICES / FUEL_* in sync with calculateFinalFare() in app.js
+// TRIP LIFECYCLE HELPERS
 // ─────────────────────────────────────────────────────────────
 // LIFECYCLE-HELPERS-START
-const COMMISSION_RATE = 0.12;      // taken from the TRIP fare only. Waiting + return charges go 100% to the driver.
-const RETURN_BASE_FACTOR = 0.5;    // return leg = 50% of the base fee + fuel for the same distance
+const COMMISSION_RATE = 0.12;
+const RETURN_BASE_FACTOR = 0.5;
 const WAIT_BLOCK_MINUTES = 15;
 const BASE_PRICES = { bakkie: 350, closedbakkie: 400, panelvan: 520, medtruck: 890, '8ton': 2200, '8tonside': 2500, flatbed: 3000, towtruck: 1800 };
 const FUEL_PRICES = { petrol: 30.28, diesel: 33.29 };
@@ -79,7 +77,6 @@ const FUEL_RATES = {
   diesel: { bakkie: 0.08, closedbakkie: 0.09, panelvan: 0.10, medtruck: 0.16, '8ton': 0.35, '8tonside': 0.38, flatbed: 0.42, towtruck: 0.30 },
 };
 const DIESEL_VEHICLES = ['8ton', '8tonside', 'flatbed', 'towtruck'];
-// Free minutes PER STOP (pickup and drop-off each get this), then rand per 15-minute block (rounded up)
 const WAIT_RULES = {
   bakkie: { free: 30, rate: 50 },
   closedbakkie: { free: 30, rate: 50 },
@@ -117,7 +114,6 @@ function getWaitRule(vehicleType) {
   return WAIT_RULES[vehicleType] || { free: 30, rate: 50 };
 }
 
-// Waiting charge for one stop. Times come from SERVER timestamps, never from the driver's phone.
 function calcWait(startMs, endMs, rule) {
   const base = { freeMinutes: rule.free, rate: rule.rate };
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
@@ -129,7 +125,6 @@ function calcWait(startMs, endMs, rule) {
   return { ...base, minutes: Math.round(minutes), blocks, charge: blocks * rule.rate };
 }
 
-// Discounted return leg: half the base fee + fuel for the same distance. No commission on it.
 function calcReturnFare(b) {
   const vt = b.vehicleType;
   const base = BASE_PRICES[vt] || 350;
@@ -140,7 +135,6 @@ function calcReturnFare(b) {
   return Math.round(base * RETURN_BASE_FACTOR + fuel);
 }
 
-// Decides whether the trip is finished or extra charges are due
 function buildSettlement(b, waiting, includeReturn) {
   const waitRand = (waiting?.pickup?.charge || 0) + (waiting?.dropoff?.charge || 0);
   const returnRand = includeReturn ? (b.returnRequest?.fareRand || 0) : 0;
@@ -162,7 +156,6 @@ async function createDriverToken(bookingId) {
   return token;
 }
 
-// Checks ref + secret driver token. Sends the error response itself and returns null on failure.
 async function authDriver(req, res) {
   const { ref, token } = req.body || {};
   if (!isValidRef(ref) || typeof token !== 'string' || !token) {
@@ -180,7 +173,6 @@ async function authDriver(req, res) {
   return db.collection('bookings').doc(ref);
 }
 
-// Frees the driver, credits the wallet and marks the booking Completed. Safe to call twice.
 async function finalizeTrip(ref) {
   const bookingRef = db.collection('bookings').doc(ref);
   await db.runTransaction(async (tx) => {
@@ -197,7 +189,6 @@ async function finalizeTrip(ref) {
     const extrasPaid = b.extras && b.extras.paid;
     const extrasCard = extrasPaid && b.extras.method === 'card' ? b.extras.totalRand : 0;
     const extrasCash = extrasPaid && b.extras.method === 'cash' ? b.extras.totalRand : 0;
-    // Cash extras are already in the driver's hand, so only the card amounts go into the wallet.
     const driverCredit = Math.round((tripNet + extrasCard) * 100) / 100;
 
     tx.update(bookingRef, {
@@ -218,7 +209,6 @@ async function finalizeTrip(ref) {
   });
 }
 
-// Yoco webhook for an EXTRAS payment (waiting / return charges)
 async function handleExtrasPaid(ref, event) {
   if (!isValidRef(ref)) return;
   const bookingRef = db.collection('bookings').doc(ref);
@@ -228,7 +218,7 @@ async function handleExtrasPaid(ref, event) {
     return;
   }
   const b = snap.data();
-  if (!b.extras || b.extras.paid) return; // duplicate delivery
+  if (!b.extras || b.extras.paid) return;
 
   const paidCents = Number(event.payload?.amount);
   if (Number.isFinite(paidCents) && paidCents !== b.extras.totalCents) {
@@ -257,10 +247,18 @@ function getDistanceFromLatLonInKm(lat1, lon1, lat2, lon2) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 0. Firebase Auth same-domain proxy (MUST be near the top)
-//    Serves /__/auth/* and /__/firebase/* from kplogistics.online
-//    so login works with authDomain: "kplogistics.online".
-//    This is a real pass-through, NOT a redirect.
+// 0. SEO: force canonical host (www -> non-www)
+// ─────────────────────────────────────────────────────────────
+app.use((req, res, next) => {
+  const host = req.headers.host || '';
+  if (host.startsWith('www.kplogistics.online')) {
+    return res.redirect(301, `https://kplogistics.online${req.originalUrl}`);
+  }
+  next();
+});
+
+// ─────────────────────────────────────────────────────────────
+// 0b. Firebase Auth same-domain proxy
 // ─────────────────────────────────────────────────────────────
 app.use(['/__/auth', '/__/firebase'], async (req, res) => {
   try {
@@ -373,13 +371,11 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
         const booking = bookingDoc.data();
         const bookingId = bookingDoc.id;
 
-        // Ignore duplicate webhook deliveries (avoids double dispatch / double SMS)
         if (booking.status && booking.status !== 'Pending Payment') {
           console.log(`[Yoco] Booking ${bookingRef} already processed (${booking.status}). Skipping.`);
           return res.status(200).send('OK');
         }
 
-        // Compare what was actually paid with the stored fare (log only, does not block)
         const paidCents = Number(event.payload?.amount);
         const expectedRand = parseFloat(String(booking.estimatedFare || '').replace(/[^0-9.]/g, ''));
         if (Number.isFinite(paidCents) && Number.isFinite(expectedRand) && Math.round(expectedRand * 100) !== paidCents) {
@@ -436,7 +432,6 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
           console.log(`[Dispatch] No available driver found. Alerting admin.`);
         }
 
-        // Secret token that only the driver's SMS link contains. Every driver action must present it.
         const driverToken = await createDriverToken(bookingId);
 
         const customerMsg =
@@ -453,7 +448,6 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
           `Client:${booking.phone}. Fare:${booking.estimatedFare}. ` +
           `Open: kplogistics.online/driver-update.html?ref=${bookingId}&t=${driverToken}`;
 
-        // Sent one after the other (not in parallel) so the SMS provider's rate limiter isn't tripped
         await sendSmsInternal(booking.phone, customerMsg, bookingId, 'customer');
         await sendSmsInternal(driverPhone, driverMsg, bookingId, 'driver');
 
@@ -478,8 +472,7 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
   }
 });
 
-// Proof-of-delivery photo. Registered BEFORE the global JSON parser because it needs a bigger body limit.
-// The app compresses the photo to ~1280px JPEG before sending.
+// Proof-of-delivery photo
 app.post('/api/driver/pod', express.json({ limit: '1.5mb' }), async (req, res) => {
   try {
     const bookingRef = await authDriver(req, res);
@@ -512,9 +505,7 @@ app.post('/api/driver/pod', express.json({ limit: '1.5mb' }), async (req, res) =
 app.use(express.json({ limit: '100kb' }));
 
 // ─────────────────────────────────────────────────────────────
-// 2. Serve static frontend assets
-//    SECURITY: express.static(__dirname) would otherwise expose
-//    server.js, package.json and the service account file.
+// 2. Serve static frontend assets (with security filter)
 // ─────────────────────────────────────────────────────────────
 const BLOCKED_FILES = new Set([
   '/server.js',
@@ -551,10 +542,23 @@ app.get('/health', (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────
+// 3b. SEO: sitemap.xml and robots.txt
+// ─────────────────────────────────────────────────────────────
+app.get('/sitemap.xml', (req, res) => {
+  res.type('application/xml');
+  res.sendFile(path.join(__dirname, 'sitemap.xml'));
+});
+
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain');
+  res.sendFile(path.join(__dirname, 'robots.txt'));
+});
+
+// ─────────────────────────────────────────────────────────────
 // 4. Yoco Checkout Initiation
 // ─────────────────────────────────────────────────────────────
-const MIN_FARE_CENTS = 10000;    // R100 floor
-const MAX_FARE_CENTS = 2000000;  // R20,000 ceiling
+const MIN_FARE_CENTS = 10000;
+const MAX_FARE_CENTS = 2000000;
 
 app.post('/api/payments/yoco-initiate', async (req, res) => {
   try {
@@ -608,8 +612,6 @@ app.post('/api/payments/yoco-initiate', async (req, res) => {
 
 // ─────────────────────────────────────────────────────────────
 // DRIVER + CUSTOMER TRIP ENDPOINTS
-// Every status change, location update and payment calculation happens here,
-// on the server, so a phone or a browser console can't fake times or money.
 // ─────────────────────────────────────────────────────────────
 const SIMPLE_TRANSITIONS = {
   accept:          { from: ['Paid'],        to: 'Assigned',   stamps: ['acceptedAt'] },
@@ -650,7 +652,6 @@ app.post('/api/driver/action', async (req, res) => {
         simple.stamps.forEach((f) => { patch[f] = now; });
         if (!b.waitRule) patch.waitRule = rule;
         if (action === 'loaded') {
-          // Pickup waiting ends the moment loading is confirmed
           patch['waiting.pickup'] = calcWait(tsMillis(b.arrivedPickupAt || b.arrivedAt), nowMs, rule);
         }
       } else if (action === 'deliver') {
@@ -749,7 +750,6 @@ app.post('/api/driver/location', async (req, res) => {
   }
 });
 
-// Customer approves or declines a return the driver asked for (the booking ref acts as the key)
 app.post('/api/booking/return-decision', async (req, res) => {
   try {
     const ref = String((req.body || {}).ref || '');
@@ -770,7 +770,6 @@ app.post('/api/booking/return-decision', async (req, res) => {
           status: 'Returning',
           returnApprovedAt: now,
           'returnRequest.approved': true,
-          // The driver leaves with the items now, so drop-off waiting stops here
           'waiting.dropoff': calcWait(tsMillis(b.arrivedDropoffAt), now.toMillis(), rule),
           updatedAt: now,
         });
@@ -791,7 +790,6 @@ app.post('/api/booking/return-decision', async (req, res) => {
   }
 });
 
-// Creates a Yoco card checkout for the extra charges. The amount comes from the booking, never from the browser.
 app.post('/api/extras/checkout', async (req, res) => {
   try {
     const ref = String((req.body || {}).ref || '');
@@ -829,9 +827,7 @@ app.post('/api/extras/checkout', async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────
-// Admin guard for internal endpoints (SMS send, manual email).
-// Set ADMIN_API_KEY in Render env vars and send it as header
-// "x-admin-key". If it is not set, these endpoints are disabled.
+// Admin guard
 // ─────────────────────────────────────────────────────────────
 function requireAdminKey(req, res, next) {
   const key = process.env.ADMIN_API_KEY;
@@ -860,7 +856,7 @@ const transporter = nodemailer.createTransport({
 });
 
 // ─────────────────────────────────────────────────────────────
-// 6. Booking Confirmation Email Route (manual call, admin only)
+// 6. Booking Confirmation Email Route (admin only)
 // ─────────────────────────────────────────────────────────────
 app.post('/api/bookings/confirm', requireAdminKey, async (req, res) => {
   try {
@@ -927,7 +923,6 @@ async function sendSmsInternal(recipientNumber, message, bookingRef, kind) {
     let response = await fetch(url, { method: 'GET', signal: controller.signal });
     clearTimeout(timeout);
 
-    // Provider rate limit: wait and retry once
     if (response.status === 429) {
       await new Promise((r) => setTimeout(r, 5500));
       response = await fetch(url, { method: 'GET' });
@@ -942,11 +937,7 @@ async function sendSmsInternal(recipientNumber, message, bookingRef, kind) {
       throw new Error(`Provider ${response.status}: ${rawText.slice(0, 200)}`);
     }
 
-    const messageId =
-      data?.messageId ||
-      data?.message_id ||
-      data?.id ||
-      null;
+    const messageId = data?.messageId || data?.message_id || data?.id || null;
 
     if (bookingRef) {
       await db.doc(`bookings/${bookingRef}`).set(
@@ -992,7 +983,6 @@ async function sendSmsInternal(recipientNumber, message, bookingRef, kind) {
   }
 }
 
-// Admin only: stops strangers from sending SMS on your account
 app.post('/api/sms/send', requireAdminKey, async (req, res) => {
   const { recipientNumber, message, bookingRef, kind } = req.body;
 
@@ -1015,14 +1005,8 @@ app.all('/api/sms/dlr', async (req, res) => {
     console.log('RAW DLR WEBHOOK:', JSON.stringify(payload));
 
     const messageId = payload.messageId || payload.message_id || payload.id || null;
-    const status = (
-      payload.status ||
-      payload.deliveryStatus ||
-      payload.dlrStatus ||
-      ''
-    ).toUpperCase();
-    const recipient =
-      payload.recipientNumber || payload.recipient || payload.msisdn || null;
+    const status = (payload.status || payload.deliveryStatus || payload.dlrStatus || '').toUpperCase();
+    const recipient = payload.recipientNumber || payload.recipient || payload.msisdn || null;
     const errorCode = payload.errorCode || payload.error_code || null;
 
     if (!messageId && !recipient) {
@@ -1033,30 +1017,17 @@ app.all('/api/sms/dlr', async (req, res) => {
     let bookingRef = null;
 
     if (messageId) {
-      const snap = await db
-        .collection('bookings')
-        .where('sms.customer.messageId', '==', messageId)
-        .limit(1)
-        .get();
+      const snap = await db.collection('bookings').where('sms.customer.messageId', '==', messageId).limit(1).get();
       if (!snap.empty) bookingRef = snap.docs[0].ref;
 
       if (!bookingRef) {
-        const snap2 = await db
-          .collection('bookings')
-          .where('sms.driver.messageId', '==', messageId)
-          .limit(1)
-          .get();
+        const snap2 = await db.collection('bookings').where('sms.driver.messageId', '==', messageId).limit(1).get();
         if (!snap2.empty) bookingRef = snap2.docs[0].ref;
       }
     }
 
     if (!bookingRef && recipient) {
-      const snap = await db
-        .collection('bookings')
-        .where('phone', '==', recipient)
-        .orderBy('createdAt', 'desc')
-        .limit(1)
-        .get();
+      const snap = await db.collection('bookings').where('phone', '==', recipient).orderBy('createdAt', 'desc').limit(1).get();
       if (!snap.empty) bookingRef = snap.docs[0].ref;
     }
 
@@ -1078,9 +1049,7 @@ app.all('/api/sms/dlr', async (req, res) => {
           failed: isFailed,
           errorCode,
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-          ...(isDelivered
-            ? { deliveredAt: admin.firestore.FieldValue.serverTimestamp() }
-            : {}),
+          ...(isDelivered ? { deliveredAt: admin.firestore.FieldValue.serverTimestamp() } : {}),
         },
       },
       { merge: true }
