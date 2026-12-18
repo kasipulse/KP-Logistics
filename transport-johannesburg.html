@@ -16,6 +16,7 @@
     <meta property="og:description" content="Book vetted local operators across Johannesburg. Instant quotes and secure payment.">
     <meta property="og:image" content="https://kplogistics.online/logo.png">
 
+    <!-- Service Schema -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -36,10 +37,22 @@
         { "@type": "City", "name": "Randburg" },
         { "@type": "City", "name": "Roodepoort" },
         { "@type": "City", "name": "Soweto" }
-      ]
+      ],
+      "hasOfferCatalog": {
+        "@type": "OfferCatalog",
+        "name": "Dispatch Vehicle Categories",
+        "itemListElement": [
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "1-Ton Bakkie dispatch" } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Canopy Bakkie dispatch" } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "Panel Van dispatch" } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "4-Ton Truck dispatch" } },
+          { "@type": "Offer", "itemOffered": { "@type": "Service", "name": "8-Ton Box Truck dispatch" } }
+        ]
+      }
     }
     </script>
 
+    <!-- FAQ Schema -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -73,6 +86,7 @@
     }
     </script>
 
+    <!-- Breadcrumb Schema -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -85,6 +99,7 @@
     </script>
 
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='80' fill='%230f172a'/%3E%3Ctext x='50%25' y='54%25' font-family='Arial, sans-serif' font-weight='900' font-size='220' fill='%23f97316' text-anchor='middle' dominant-baseline='middle'%3EKP%3C/text%3E%3C/svg%3E">
+    <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#0f172a">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -209,12 +224,26 @@
 
     </main>
 
-    <footer class="bg-slate-950 text-slate-400 py-6 border-t border-slate-800 mt-16">
-        <div class="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center text-xs gap-4">
-            <p>&copy; 2026 Kasiplus (PTY) Ltd. All rights reserved.</p>
-            <div class="flex gap-6">
-                <a href="index.html" class="hover:text-orange-400">Book a Truck</a>
-                <a href="driver.html" class="hover:text-orange-400">Drive With Us</a>
+    <footer class="bg-slate-950 text-slate-400 py-8 border-t border-slate-800 mt-16">
+        <div class="max-w-7xl mx-auto px-6 space-y-6">
+
+            <div class="text-center">
+                <p class="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">Service Areas</p>
+                <div class="flex flex-wrap justify-center gap-4 text-xs font-semibold">
+                    <a href="transport-east-rand.html" class="text-slate-300 hover:text-orange-400 transition">East Rand</a>
+                    <a href="transport-johannesburg.html" class="text-orange-400">Johannesburg</a>
+                    <a href="transport-pretoria.html" class="text-slate-300 hover:text-orange-400 transition">Pretoria</a>
+                    <a href="driver.html" class="text-slate-300 hover:text-orange-400 transition">Become a Driver</a>
+                    <a href="articles.html" class="text-slate-300 hover:text-orange-400 transition">Articles</a>
+                </div>
+            </div>
+
+            <div class="border-t border-slate-800 pt-6 flex flex-col md:flex-row justify-between items-center text-xs gap-4">
+                <p>&copy; 2026 Kasiplus (PTY) Ltd. All rights reserved.</p>
+                <div class="flex gap-6">
+                    <a href="index.html" class="hover:text-orange-400">Book a Truck</a>
+                    <a href="driver.html" class="hover:text-orange-400">Drive With Us</a>
+                </div>
             </div>
         </div>
     </footer>
