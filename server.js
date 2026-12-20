@@ -247,18 +247,8 @@ function getDistanceFromLatLonInKm(lat1, lon1, lat2, lon2) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 0. SEO: force canonical host (www -> non-www)
-// ─────────────────────────────────────────────────────────────
-app.use((req, res, next) => {
-  const host = req.headers.host || '';
-  if (host.startsWith('www.kplogistics.online')) {
-    return res.redirect(301, `https://kplogistics.online${req.originalUrl}`);
-  }
-  next();
-});
-
-// ─────────────────────────────────────────────────────────────
-// 0b. Firebase Auth same-domain proxy
+// 0. Firebase Auth same-domain proxy
+//    (No www redirect here — Render handles it automatically)
 // ─────────────────────────────────────────────────────────────
 app.use(['/__/auth', '/__/firebase'], async (req, res) => {
   try {
@@ -419,7 +409,7 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
             status: 'Assigned',
             driverId: assignedDriver.id,
             driverName: assignedDriver.name || null,
-            vehiclePlate: assignedDriver.plate || assignedDriver.registration || assignedDriver.vehicleReg || assignedDriver.vehiclePlate || null,
+            vehiclePlate: assignedDriver.vehiclePlate || assignedDriver.plate || assignedDriver.registration || assignedDriver.vehicleReg || null,
             driverPhotoUrl: assignedDriver.photoUrl || assignedDriver.photoURL || assignedDriver.profilePhoto || assignedDriver.profilePic || assignedDriver.profileImage || assignedDriver.avatar || assignedDriver.image || null,
             driverPhone: assignedDriver.phone || null,
             assignedAt: admin.firestore.FieldValue.serverTimestamp()
