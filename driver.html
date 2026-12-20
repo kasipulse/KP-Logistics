@@ -146,7 +146,7 @@
     <!-- Registration Form -->
     <main class="max-w-xl mx-auto px-4 py-10">
         <div class="bg-white p-6 sm:p-8 rounded-3xl shadow-xl border border-slate-200">
-            
+
             <div class="text-center mb-8">
                 <h2 class="text-2xl font-black text-slate-900 tracking-tight">Join the Network</h2>
                 <p class="text-sm text-slate-500 mt-2">Register your vehicle and start earning today.</p>
@@ -181,6 +181,20 @@
                     <input type="email" id="driverEmail" required placeholder="mpho@example.com" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-medium text-sm">
                 </div>
 
+                <!-- Profile Photo -->
+                <div class="pt-4 border-t border-slate-100">
+                    <h3 class="text-sm font-bold text-slate-900 mb-3">Profile Photo</h3>
+                    <div class="flex items-center space-x-4">
+                        <img id="profilePreview" src="https://ui-avatars.com/api/?name=Driver&background=f97316&color=fff&size=128"
+                             class="w-16 h-16 rounded-full object-cover border-2 border-slate-200" alt="Profile preview">
+                        <div class="flex-1">
+                            <input type="file" id="profilePhotoInput" accept="image/*"
+                                   class="w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-orange-50 file:text-orange-700 hover:file:bg-orange-100">
+                            <p class="text-[10px] text-slate-400 mt-1">JPG or PNG, under 2MB. Used for client safety checks.</p>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Vehicle Details -->
                 <div class="pt-4 border-t border-slate-100">
                     <h3 class="text-sm font-bold text-slate-900 mb-3">Vehicle Information</h3>
@@ -200,6 +214,20 @@
                             <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Vehicle Model & Color</label>
                             <input type="text" id="vehicleModel" required placeholder="e.g. Toyota Hilux - White" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-medium text-sm">
                         </div>
+                    </div>
+
+                    <!-- Vehicle Registration / Plate -->
+                    <div class="mt-4">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Vehicle Registration / License Plate</label>
+                        <input type="text" id="vehiclePlate" required placeholder="e.g. JHB 123 GP" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-medium text-sm uppercase">
+                    </div>
+
+                    <!-- Vehicle Photo -->
+                    <div class="mt-4">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Vehicle Photo (Front or Side view)</label>
+                        <input type="file" id="vehiclePhotoInput" accept="image/*"
+                               class="w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-orange-50 file:text-orange-700 hover:file:bg-orange-100">
+                        <img id="vehiclePreview" class="hidden w-full h-32 object-cover rounded-xl mt-3 border border-slate-200" alt="Vehicle preview">
                     </div>
                 </div>
 
@@ -282,10 +310,11 @@
         </div>
     </footer>
 
-    <!-- Script (unchanged from your original) -->
+    <!-- Script -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { getFirestore, doc, setDoc, getDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
 
         // PWA Install Logic
         let deferredPrompt;
@@ -321,6 +350,7 @@
 
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
+        const storage = getStorage(app);
 
         function validatePhone(phoneValue) {
             return /^0[0-9]{9}$/.test(phoneValue);
@@ -348,6 +378,63 @@
             return phone;
         }
 
+        // --- Photo preview helpers ---
+        function setupPreview(inputId, imgId) {
+            const input = document.getElementById(inputId);
+            const img = document.getElementById(imgId);
+            if (!input || !img) return;
+            input.addEventListener('change', () => {
+                const file = input.files && input.files[0];
+                if (!file) return;
+                if (file.size > 2 * 1024 * 1024) {
+                    alert("Image is too large. Please choose one under 2MB.");
+                    input.value = '';
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    img.src = e.target.result;
+                    img.classList.remove('hidden');
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+        setupPreview('profilePhotoInput', 'profilePreview');
+        setupPreview('vehiclePhotoInput', 'vehiclePreview');
+
+        // --- Compress + upload image, returns download URL ---
+        async function uploadImage(file, folder) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const img = new Image();
+                    img.onload = async () => {
+                        try {
+                            const maxW = 800;
+                            const scale = Math.min(1, maxW / img.width);
+                            const canvas = document.createElement('canvas');
+                            canvas.width = img.width * scale;
+                            canvas.height = img.height * scale;
+                            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                            const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.8));
+                            const path = `${folder}/${Date.now()}_${Math.random().toString(36).slice(2)}.jpg`;
+                            const sRef = storageRef(storage, path);
+                            await uploadBytes(sRef, blob);
+                            const url = await getDownloadURL(sRef);
+                            resolve(url);
+                        } catch (err) {
+                            reject(err);
+                        }
+                    };
+                    img.onerror = () => reject(new Error("Invalid image"));
+                    img.src = reader.result;
+                };
+                reader.onerror = () => reject(new Error("Could not read file"));
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // --- Main submit handler ---
         document.getElementById('driverForm').addEventListener('submit', async function(e) {
             e.preventDefault();
 
@@ -355,6 +442,7 @@
             const saId = document.getElementById('driverIdNumber').value.trim();
             const pin = document.getElementById('driverPin').value.trim();
             const driverName = document.getElementById('driverName').value.trim();
+            const vehiclePlate = document.getElementById('vehiclePlate').value.trim().toUpperCase();
 
             if (!validatePhone(phoneInput)) {
                 alert("Please enter a valid 10-digit South African mobile number starting with 0.");
@@ -368,28 +456,65 @@
                 return;
             }
 
+            if (!vehiclePlate) {
+                alert("Please enter your vehicle registration/license plate.");
+                document.getElementById('vehiclePlate').focus();
+                return;
+            }
+
+            const profileFile = document.getElementById('profilePhotoInput').files[0];
+            if (!profileFile) {
+                alert("Please upload a profile photo.");
+                document.getElementById('profilePhotoInput').focus();
+                return;
+            }
+
             const driverId = normalisePhone(phoneInput);
+            const submitBtn = this.querySelector('button[type="submit"]');
+            const origText = submitBtn.innerText;
+            submitBtn.disabled = true;
+            submitBtn.innerText = "Uploading photos...";
 
             try {
+                // Duplicate checks
                 const phoneDoc = await getDoc(doc(db, "drivers", driverId));
                 if (phoneDoc.exists()) {
                     alert("This phone number is already registered. Please log in to the portal.");
+                    submitBtn.disabled = false;
+                    submitBtn.innerText = origText;
                     return;
                 }
 
                 const idQuery = query(collection(db, "drivers"), where("saId", "==", saId));
                 const idSnapshot = await getDocs(idQuery);
-
                 if (!idSnapshot.empty) {
                     alert("This South African ID is already linked to another account. Duplicate accounts are not allowed.");
+                    submitBtn.disabled = false;
+                    submitBtn.innerText = origText;
                     return;
                 }
+
+                // Upload profile photo
+                const profileUrl = await uploadImage(profileFile, `drivers/${driverId}/profile`);
+
+                // Optional vehicle photo
+                let vehiclePhotoUrl = null;
+                const vehicleFile = document.getElementById('vehiclePhotoInput').files[0];
+                if (vehicleFile) {
+                    submitBtn.innerText = "Uploading vehicle photo...";
+                    vehiclePhotoUrl = await uploadImage(vehicleFile, `drivers/${driverId}/vehicle`);
+                }
+
+                submitBtn.innerText = "Saving profile...";
 
                 await setDoc(doc(db, "drivers", driverId), {
                     name: driverName,
                     email: document.getElementById('driverEmail').value,
                     vehicleModel: document.getElementById('vehicleModel').value,
                     vehicleType: document.getElementById('regVehicleType').value,
+                    vehiclePlate: vehiclePlate,
+                    photoUrl: profileUrl,
+                    vehiclePhotoUrl: vehiclePhotoUrl,
                     phone: phoneInput,
                     saId: saId,
                     pin: pin,
@@ -410,7 +535,9 @@
 
             } catch (error) {
                 console.error("Error saving driver profile: ", error);
-                alert("Registration failed. Please check your connection and try again.");
+                alert("Registration failed: " + (error.message || "Please check your connection and try again."));
+                submitBtn.disabled = false;
+                submitBtn.innerText = origText;
             }
         });
     </script>
