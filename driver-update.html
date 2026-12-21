@@ -471,4 +471,120 @@
       }
 
       const atDrop = ['At Dropoff', 'Return Pending', 'Returning', 'Awaiting Payment'].includes(status);
-      $('podBox').classList.t
+      $('podBox').classList.toggle('hidden', !(atDrop && token));
+      if (b.hasProof) {
+        $('podState').textContent = 'Saved ✓';
+        $('podState').className = 'text-[10px] font-black uppercase text-emerald-400';
+        $('podLabelText').textContent = 'Retake photo';
+      } else {
+        $('podState').textContent = 'No photo yet';
+        $('podState').className = 'text-[10px] font-black uppercase text-slate-400';
+        $('podLabelText').textContent = 'Take photo';
+      }
+      $('returnBox').classList.toggle('hidden', !(status === 'At Dropoff' && token));
+
+      const rp = status === 'Return Pending';
+      $('returnPendingCard').classList.toggle('hidden', !rp);
+      if (rp) $('returnPendingInfo').textContent = (b.returnRequest?.note ? '"' + b.returnRequest.note + '". ' : '') +
+        'Return fee shown to the customer: ' + rand(b.returnRequest?.fareRand) + '. The waiting clock keeps running until they decide.';
+
+      const ex = status === 'Awaiting Payment' && b.extras;
+      $('extrasCard').classList.toggle('hidden', !ex);
+      if (ex) {
+        const lines = [];
+        if (b.extras.waitingRand) lines.push('Waiting time: ' + rand(b.extras.waitingRand));
+        if (b.extras.returnRand) lines.push('Return trip: ' + rand(b.extras.returnRand));
+        lines.push('Total: ' + rand(b.extras.totalRand));
+        $('extrasLines').textContent = lines.join('  ·  ');
+      }
+
+      const done = status === 'Completed';
+      $('doneCard').classList.toggle('hidden', !done);
+      if (done) {
+        const e = b.earnings || {};
+        const rows = [];
+        if (e.tripFare != null) rows.push('Trip fare: ' + rand(e.tripFare));
+        if (e.commission != null) rows.push('Commission (12% of trip fare): -' + rand(e.commission));
+        if (e.extrasCard) rows.push('Extras paid by card: +' + rand(e.extrasCard));
+        if (e.extrasCash) rows.push('Extras paid in cash (you hold this): ' + rand(e.extrasCash));
+        if (e.driverCredit != null) rows.push('<strong>Added to your wallet: ' + rand(e.driverCredit) + '</strong>');
+        $('doneLines').innerHTML = rows.map(r => '<p>' + r + '</p>').join('');
+      }
+
+      // Location: auto-start for live trips, auto-stop when done
+      const active = LIVE.includes(status);
+      $('locCard').classList.toggle('hidden', !active);
+      if (active) {
+        updateNavButton(b);
+        // Auto start only if not already sharing
+        if (!sharing && token && !permissionAsked) {
+          permissionAsked = true;
+          // Request permission first (silent if already granted)
+          if (navigator.permissions && navigator.permissions.query) {
+            navigator.permissions.query({ name: 'geolocation' }).then((perm) => {
+              if (perm.state === 'granted' || perm.state === 'prompt') {
+                startSharing();
+              }
+            }).catch(() => startSharing());
+          } else {
+            startSharing();
+          }
+        }
+      } else {
+        if (sharing) stopSharing();
+      }
+
+      updateWaitCard();
+    }
+
+    if (ref) {
+      onSnapshot(doc(db, 'bookings', ref), (snap) => {
+        $('connDot').className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse';
+        if (!snap.exists()) { showToast('Booking not found', false); return; }
+        render(snap.data());
+      }, (err) => {
+        $('connDot').className = 'w-2.5 h-2.5 rounded-full bg-red-500';
+        showToast('Live sync lost: ' + err.message, false);
+      });
+    }
+
+    const CONFIRM = {
+      loaded: () => 'Is everything loaded? Waiting time at the pickup stops now.',
+      arrived_dropoff: () => null,
+      deliver: (b) => b.hasProof
+        ? 'Confirm the goods are delivered? Waiting time at the drop-off stops now.'
+        : 'You have not added a proof photo. Complete the trip anyway?',
+      returned: () => 'Confirm the items are back at the pickup?',
+      cash_received: (b) => 'Confirm you received ' + rand(b.extras?.totalRand) + ' in cash from the customer?'
+    };
+
+    async function doAction(action, extra = {}) {
+      if (busy) return;
+      const c = CONFIRM[action] ? CONFIRM[action](current) : null;
+      if (c && !window.confirm(c)) return;
+      busy = true;
+      $('btnPrimary').disabled = true;
+      try {
+        await api('/api/driver/action', { action, ...extra });
+        showToast('Done');
+      } catch (e) {
+        showToast(e.message, false);
+      } finally {
+        busy = false;
+        render(current);
+      }
+    }
+
+    $('btnPrimary').addEventListener('click', () => { const a = $('btnPrimary').dataset.action; if (a) doAction(a); });
+    $('btnReturnToggle').addEventListener('click', () => $('returnForm').classList.toggle('hidden'));
+    $('btnReturnSend').addEventListener('click', async () => {
+      const note = $('returnNote').value.trim();
+      if (!note) { showToast('Say what is going back', false); return; }
+      await doAction('request_return', { note });
+      $('returnNote').value = '';
+      $('returnForm').classList.add('hidden');
+    });
+    $('btnCancelReturn').addEventListener('click', () => doAction('cancel_return'));
+  </script>
+</body>
+</html>
