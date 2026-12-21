@@ -282,8 +282,34 @@
                                 </label>
                             </div>
                         </div>
-                        <div>
-                            <input type="number" id="assistantCount" min="0" max="10" value="0" placeholder="Helpers / Loaders (R200 each)" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-slate-900">
+
+                        <!-- 🟢 NEW: HELPERS / LOADERS -->
+                        <div class="pt-4 border-t border-slate-100">
+                            <div class="flex items-center justify-between mb-2">
+                                <label for="assistantCount" class="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                                    Helpers / Loaders
+                                </label>
+                                <span class="text-[10px] font-semibold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full border border-orange-200">
+                                    R200 each
+                                </span>
+                            </div>
+                            <p class="text-[11px] text-slate-500 mb-3 leading-relaxed">
+                                Need extra hands to load or unload heavy items? Each helper costs R200 and helps the driver carry furniture, boxes or appliances safely.
+                            </p>
+                            <div class="flex items-center gap-3">
+                                <button type="button" onclick="adjustAssistants(-1)" class="w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-lg transition flex items-center justify-center">
+                                    −
+                                </button>
+                                <input type="number" id="assistantCount" min="0" max="10" value="0"
+                                    class="w-16 text-center p-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-bold text-lg text-slate-900"
+                                    readonly>
+                                <button type="button" onclick="adjustAssistants(1)" class="w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-lg transition flex items-center justify-center">
+                                    +
+                                </button>
+                                <span class="text-xs text-slate-500 font-medium ml-auto">
+                                    <span id="assistantTotal">R0</span>
+                                </span>
+                            </div>
                         </div>
                     </div>
 
@@ -702,6 +728,19 @@
                 if (typeof updateEstimateDisplay === 'function') updateEstimateDisplay();
             });
         });
+    </script>
+
+    <!-- Helper for the +/- buttons -->
+    <script>
+        function adjustAssistants(delta) {
+            const input = document.getElementById('assistantCount');
+            const total = document.getElementById('assistantTotal');
+            let v = parseInt(input.value) || 0;
+            v = Math.max(0, Math.min(10, v + delta));
+            input.value = v;
+            total.textContent = `R${v * 200}`;
+            if (typeof updateEstimateDisplay === 'function') updateEstimateDisplay();
+        }
     </script>
 </body>
 </html>
