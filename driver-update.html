@@ -101,21 +101,19 @@
       <p id="waitNote" class="text-xs text-slate-400 leading-snug">—</p>
     </div>
 
-    <!-- Live location + navigation -->
+    <!-- Live location (no button — auto) -->
     <div id="locCard" class="hidden bg-slate-800/80 rounded-3xl border border-slate-700 p-4 space-y-3">
       <div class="flex items-center justify-between">
         <div>
           <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Live Location</p>
           <p id="locStatus" class="text-sm font-bold text-slate-200 mt-0.5">Not sharing</p>
         </div>
-        <button id="btnShare" type="button" class="bg-sky-600 hover:bg-sky-700 text-white text-xs font-black uppercase tracking-wider px-4 py-2.5 rounded-xl">
-          Start sharing
-        </button>
+        <span id="locDot" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
       </div>
       <a id="navBtn" href="#" target="_blank" rel="noopener" class="w-full bg-white text-slate-900 font-black py-3 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center space-x-2">
         <i class="fa-solid fa-diamond-turn-right"></i><span id="navLabel">Navigate in Google Maps</span>
       </a>
-      <p class="text-[10px] text-slate-500 leading-snug">Your location is shared with the customer only while you are on this trip. Keep this screen open while driving; sharing pauses if the phone locks or you switch apps.</p>
+      <p class="text-[10px] text-slate-500 leading-snug">Your location is shared with the customer automatically while you are on this trip. Keep this screen open while driving; sharing pauses if the phone locks or you switch apps.</p>
     </div>
 
     <!-- Client contact -->
@@ -213,8 +211,6 @@
     const ref = params.get('ref');
     const token = params.get('t');
 
-    // All status changes, location and money go through the server with the private token in the SMS link.
-    // This page only READS from Firestore.
     async function api(path, body) {
       const r = await fetch(path, {
         method: 'POST',
@@ -231,7 +227,7 @@
       return data;
     }
 
-    const LIVE = ['En Route', 'Arrived', 'In Transit', 'At Dropoff', 'Return Pending', 'Returning'];
+    const LIVE = ['Assigned', 'En Route', 'Arrived', 'In Transit', 'At Dropoff', 'Return Pending', 'Returning'];
     const PRIMARY = {
       'Paid':             { action: 'accept',          label: 'Accept Trip',                 icon: 'fa-hand',             cls: 'bg-orange-600 hover:bg-orange-700 shadow-orange-600/30' },
       'Assigned':         { action: 'enroute',         label: "I'm En Route to Pickup",      icon: 'fa-truck-fast',       cls: 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' },
@@ -277,9 +273,7 @@
     else { $('refBadge').textContent = 'Ref: ' + ref; }
     if (ref && !token) $('linkProblem').classList.remove('hidden');
 
-    // =====================================================
-    // WAITING TIMER (display only; the server calculates the real charge from its own timestamps)
-    // =====================================================
+    // WAITING TIMER
     function waitInfo(b) {
       let start = null, label = '';
       if (b.status === 'Arrived') { start = toDate(b.arrivedPickupAt || b.arrivedAt); label = 'Loading time at pickup'; }
@@ -319,20 +313,22 @@
     setInterval(updateWaitCard, 1000);
 
     // =====================================================
-    // LIVE LOCATION SHARING (Geolocation API + Wake Lock)
+    // AUTO LOCATION SHARING (no button — starts automatically for live trips)
     // =====================================================
-    let watchId = null, lastWrite = 0, wakeLock = null, sharing = false;
+    let watchId = null, lastWrite = 0, wakeLock = null, sharing = false, permissionAsked = false;
 
     function setLocStatus(text, active) {
       $('locStatus').textContent = text;
       $('locStatus').className = 'text-sm font-bold mt-0.5 ' + (active ? 'text-emerald-400' : 'text-slate-200');
-      $('btnShare').textContent = sharing ? 'Stop sharing' : 'Start sharing';
-      $('btnShare').className = 'text-white text-xs font-black uppercase tracking-wider px-4 py-2.5 rounded-xl ' +
-        (sharing ? 'bg-slate-600 hover:bg-slate-500' : 'bg-sky-600 hover:bg-sky-700');
+      $('locDot').className = 'w-2.5 h-2.5 rounded-full ' + (active ? 'bg-emerald-500 animate-pulse' : 'bg-slate-600');
     }
-    async function acquireWakeLock() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
+    async function acquireWakeLock() {
+      try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+    }
     function releaseWakeLock() { try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null; }
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sharing) acquireWakeLock(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && sharing) acquireWakeLock();
+    });
 
     async function onPosition(pos) {
       const now = Date.now();
@@ -340,7 +336,10 @@
       lastWrite = now;
       const c = pos.coords;
       try {
-        await api('/api/driver/location', { lat: c.latitude, lng: c.longitude, heading: c.heading, speed: c.speed, accuracy: c.accuracy });
+        await api('/api/driver/location', {
+          lat: c.latitude, lng: c.longitude,
+          heading: c.heading, speed: c.speed, accuracy: c.accuracy
+        });
         setLocStatus('Sharing · ' + new Date().toLocaleTimeString(), true);
       } catch (e) {
         if (e.status === 409) stopSharing();
@@ -348,24 +347,33 @@
       }
     }
     function onPositionError(err) {
-      if (err.code === 1) { stopSharing(); setLocStatus('Location permission denied. Allow it in your browser settings.', false); showToast('Location permission denied', false); }
-      else if (err.code === 2) setLocStatus('Location unavailable (check GPS)', false);
-      else setLocStatus('Waiting for GPS…', false);
+      if (err.code === 1) {
+        stopSharing();
+        setLocStatus('Location permission denied. Enable it in your browser settings.', false);
+        showToast('Location permission denied', false);
+      } else if (err.code === 2) {
+        setLocStatus('Location unavailable (check GPS)', false);
+      } else {
+        setLocStatus('Waiting for GPS…', false);
+      }
     }
     function startSharing() {
       if (sharing || !token) return;
       if (!('geolocation' in navigator)) { showToast('This device does not support location', false); return; }
       sharing = true;
       setLocStatus('Starting…', false);
-      watchId = navigator.geolocation.watchPosition(onPosition, onPositionError, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+      watchId = navigator.geolocation.watchPosition(onPosition, onPositionError, {
+        enableHighAccuracy: true, maximumAge: 5000, timeout: 20000
+      });
       acquireWakeLock();
     }
     function stopSharing() {
       if (watchId !== null) navigator.geolocation.clearWatch(watchId);
-      watchId = null; sharing = false; releaseWakeLock();
+      watchId = null;
+      sharing = false;
+      releaseWakeLock();
       setLocStatus('Not sharing', false);
     }
-    $('btnShare').addEventListener('click', () => { if (sharing) stopSharing(); else startSharing(); });
 
     function updateNavButton(b) {
       const toDrop = ['In Transit', 'At Dropoff', 'Return Pending'].includes(b.status);
@@ -376,9 +384,7 @@
       $('navBtn').href = dest ? 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest) + '&travelmode=driving' : '#';
     }
 
-    // =====================================================
     // PROOF OF DELIVERY PHOTO
-    // =====================================================
     function loadImg(file) {
       return new Promise((res, rej) => {
         const url = URL.createObjectURL(file);
@@ -393,7 +399,8 @@
       const max = 1280;
       const scale = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement('canvas');
-      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       let q = 0.8, data = c.toDataURL('image/jpeg', q);
       while (data.length > 1100000 && q > 0.4) { q -= 0.1; data = c.toDataURL('image/jpeg', q); }
@@ -417,9 +424,7 @@
       }
     });
 
-    // =====================================================
     // RENDER
-    // =====================================================
     function render(b) {
       current = b;
       const status = b.status || 'Pending Payment';
@@ -435,7 +440,6 @@
       $('helpersText').textContent = helpers;
       $('distText').textContent = b.estimatedDistanceKm || '—';
 
-      // Helpers banner: the driver brings them
       const hb = $('helpersBanner');
       const showHelpers = helpers > 0 && !['Completed', 'Awaiting Payment', 'Returning'].includes(status);
       hb.classList.toggle('hidden', !showHelpers);
@@ -453,7 +457,6 @@
       $('statusPill').textContent = pill[0];
       $('statusPill').className = 'text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg border ' + PILL_CLS[pill[1]];
 
-      // Primary button
       const p = PRIMARY[status];
       const btn = $('btnPrimary');
       if (p && token) {
@@ -467,104 +470,5 @@
         btn.classList.add('hidden');
       }
 
-      // Proof photo + return request (at the drop-off)
       const atDrop = ['At Dropoff', 'Return Pending', 'Returning', 'Awaiting Payment'].includes(status);
-      $('podBox').classList.toggle('hidden', !(atDrop && token));
-      if (b.hasProof) { $('podState').textContent = 'Saved ✓'; $('podState').className = 'text-[10px] font-black uppercase text-emerald-400'; $('podLabelText').textContent = 'Retake photo'; }
-      else { $('podState').textContent = 'No photo yet'; $('podState').className = 'text-[10px] font-black uppercase text-slate-400'; $('podLabelText').textContent = 'Take photo'; }
-      $('returnBox').classList.toggle('hidden', !(status === 'At Dropoff' && token));
-
-      // Return pending
-      const rp = status === 'Return Pending';
-      $('returnPendingCard').classList.toggle('hidden', !rp);
-      if (rp) $('returnPendingInfo').textContent = (b.returnRequest?.note ? '"' + b.returnRequest.note + '". ' : '') + 'Return fee shown to the customer: ' + rand(b.returnRequest?.fareRand) + '. The waiting clock keeps running until they decide.';
-
-      // Extras due
-      const ex = status === 'Awaiting Payment' && b.extras;
-      $('extrasCard').classList.toggle('hidden', !ex);
-      if (ex) {
-        const lines = [];
-        if (b.extras.waitingRand) lines.push('Waiting time: ' + rand(b.extras.waitingRand));
-        if (b.extras.returnRand) lines.push('Return trip: ' + rand(b.extras.returnRand));
-        lines.push('Total: ' + rand(b.extras.totalRand));
-        $('extrasLines').textContent = lines.join('  ·  ');
-      }
-
-      // Completed summary
-      const done = status === 'Completed';
-      $('doneCard').classList.toggle('hidden', !done);
-      if (done) {
-        const e = b.earnings || {};
-        const rows = [];
-        if (e.tripFare != null) rows.push('Trip fare: ' + rand(e.tripFare));
-        if (e.commission != null) rows.push('Commission (12% of trip fare): -' + rand(e.commission));
-        if (e.extrasCard) rows.push('Extras paid by card: +' + rand(e.extrasCard));
-        if (e.extrasCash) rows.push('Extras paid in cash (you hold this): ' + rand(e.extrasCash));
-        if (e.driverCredit != null) rows.push('<strong>Added to your wallet: ' + rand(e.driverCredit) + '</strong>');
-        $('doneLines').innerHTML = rows.map(r => '<p>' + r + '</p>').join('');
-      }
-
-      // Location
-      const active = ['Assigned'].concat(LIVE).includes(status);
-      $('locCard').classList.toggle('hidden', !active);
-      if (active) updateNavButton(b);
-      if (!LIVE.includes(status) && sharing) stopSharing();
-
-      updateWaitCard();
-    }
-
-    if (ref) {
-      onSnapshot(doc(db, 'bookings', ref), (snap) => {
-        $('connDot').className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse';
-        if (!snap.exists()) { showToast('Booking not found', false); return; }
-        render(snap.data());
-      }, (err) => {
-        $('connDot').className = 'w-2.5 h-2.5 rounded-full bg-red-500';
-        showToast('Live sync lost: ' + err.message, false);
-      });
-    }
-
-    // =====================================================
-    // ACTIONS (all go to the server)
-    // =====================================================
-    const CONFIRM = {
-      loaded: () => 'Is everything loaded? Waiting time at the pickup stops now.',
-      arrived_dropoff: () => null,
-      deliver: (b) => b.hasProof
-        ? 'Confirm the goods are delivered? Waiting time at the drop-off stops now.'
-        : 'You have not added a proof photo. Complete the trip anyway?',
-      returned: () => 'Confirm the items are back at the pickup?',
-      cash_received: (b) => 'Confirm you received ' + rand(b.extras?.totalRand) + ' in cash from the customer?'
-    };
-
-    async function doAction(action, extra = {}) {
-      if (busy) return;
-      const c = CONFIRM[action] ? CONFIRM[action](current) : null;
-      if (c && !window.confirm(c)) return;
-      busy = true;
-      $('btnPrimary').disabled = true;
-      try {
-        await api('/api/driver/action', { action, ...extra });
-        if (action === 'enroute') startSharing();
-        showToast('Done');
-      } catch (e) {
-        showToast(e.message, false);
-      } finally {
-        busy = false;
-        render(current);
-      }
-    }
-
-    $('btnPrimary').addEventListener('click', () => { const a = $('btnPrimary').dataset.action; if (a) doAction(a); });
-    $('btnReturnToggle').addEventListener('click', () => $('returnForm').classList.toggle('hidden'));
-    $('btnReturnSend').addEventListener('click', async () => {
-      const note = $('returnNote').value.trim();
-      if (!note) { showToast('Say what is going back', false); return; }
-      await doAction('request_return', { note });
-      $('returnNote').value = '';
-      $('returnForm').classList.add('hidden');
-    });
-    $('btnCancelReturn').addEventListener('click', () => doAction('cancel_return'));
-  </script>
-</body>
-</html>
+      $('podBox').classList.t
