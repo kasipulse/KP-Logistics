@@ -119,7 +119,7 @@
     </div>
 
     <!-- Earnings Card -->
-    <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/60 flex items-center justify-between">
+    <a href="driver-wallet.html" class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/60 flex items-center justify-between">
       <div>
         <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Wallet Balance</p>
         <p id="walletBalance" class="text-3xl font-black text-slate-900 mt-1">R 0.00</p>
@@ -128,7 +128,7 @@
       <div class="w-12 h-12 bg-slate-50 rounded-xl flex items-center justify-center text-slate-400">
         <i class="fa-solid fa-wallet text-xl"></i>
       </div>
-    </div>
+    </a>
 
     <!-- Next Payout (Dynamic) -->
     <div class="bg-slate-900 text-white rounded-3xl p-5 shadow-lg flex items-center justify-between">
@@ -251,11 +251,11 @@
     <a href="driver-portal.html" class="flex flex-col items-center p-2 text-orange-500">
       <i class="fa-solid fa-house text-lg"></i><span class="text-[9px] font-bold mt-1 uppercase">Home</span>
     </a>
-    <a href="#" class="flex flex-col items-center p-2 text-slate-400 hover:text-slate-600">
-      <i class="fa-solid fa-clock-rotate-left text-lg"></i><span class="text-[9px] font-bold mt-1 uppercase">History</span>
-    </a>
-    <a href="#" class="flex flex-col items-center p-2 text-slate-400 hover:text-slate-600">
+    <a href="driver-wallet.html#earnings" class="flex flex-col items-center p-2 text-slate-400 hover:text-slate-600">
       <i class="fa-solid fa-wallet text-lg"></i><span class="text-[9px] font-bold mt-1 uppercase">Earnings</span>
+    </a>
+    <a href="driver-wallet.html#help" class="flex flex-col items-center p-2 text-slate-400 hover:text-slate-600">
+      <i class="fa-solid fa-headset text-lg"></i><span class="text-[9px] font-bold mt-1 uppercase">Help</span>
     </a>
   </nav>
 
@@ -331,7 +331,7 @@
       // Opened from a trip link: go back to that trip
       const back = sessionStorage.getItem('kp_after_login');
       sessionStorage.removeItem('kp_after_login');
-      if (back && back.startsWith(location.origin + '/driver-update.html?')) { location.replace(back); return; }
+      if (back && (back.startsWith(location.origin + '/driver-update.html?') || back.startsWith(location.origin + '/driver-wallet.html'))) { location.replace(back); return; }
       loginModal.classList.add('hidden');
       refresh();
       refreshTimer = setInterval(() => { if (!document.hidden) refresh(); }, 10000);

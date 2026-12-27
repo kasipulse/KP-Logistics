@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { BASE_PRICES, WEIGHT_PREMIUMS, ZONES, MAX_HELPERS, has, calcBookingFare, fareConfig } = require('../lib/fare');
-const { whyNotReady } = require('../lib/driver');
+const { whyNotReady, dayKey } = require('../lib/driver');
 const { hashSecret, verifySecret, clientIp, createLimiter } = require('../lib/security');
 const { trackView, tripView, driverView, adminDriverView, toPlain } = require('../lib/views');
 
@@ -25,6 +25,7 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
   const drivers = db.collection('drivers');
   const secrets = db.collection('driverSecrets');
   const bookings = db.collection('bookings');
+  const tickets = db.collection('tickets');
 
   const fail = (status, message, code) => Object.assign(new Error(message), { status, code });
   const route = (handler) => async (req, res) => {
@@ -257,6 +258,82 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     const snap = await drivers.doc(driverId).get();
     if (!snap.exists) throw fail(401, 'Driver account not found.');
     res.json({ driver: driverView(snap.data()), activeTrip: await findActiveTrip(driverId) });
+  }));
+
+  // ── Wallet, earnings and tickets ───────────────────────────
+  const millis = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : 0);
+  const cents = (n) => Math.round((Number(n) || 0) * 100);
+
+  app.get('/api/driver/earnings', route(async (req, res) => {
+    const driverId = await requireDriver(req);
+    const [snap, done, activeTrip] = await Promise.all([
+      drivers.doc(driverId).get(),
+      bookings.where('driverId', '==', driverId).where('status', '==', 'Completed').get(),
+      findActiveTrip(driverId),
+    ]);
+    if (!snap.exists) throw fail(401, 'Driver account not found.');
+    const trips = done.docs.map((s) => ({ ref: s.id, ...s.data() }))
+      .filter((b) => b.earnings && b.completedAt)
+      .sort((x, y) => millis(y.completedAt) - millis(x.completedAt));
+    // Weeks run Monday to Sunday, South African time.
+    const today = dayKey();
+    const weekday = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7;
+    const monday = dayKey(new Date(Date.parse(`${today}T12:00:00Z`) - weekday * 864e5));
+    const since = (day) => trips.filter((b) => dayKey(new Date(millis(b.completedAt))) >= day)
+      .reduce((sum, b) => sum + cents(b.earnings.driverCredit), 0) / 100;
+    res.json(toPlain({
+      walletBalance: snap.data().walletBalance || 0,
+      today: since(today),
+      week: since(monday),
+      activeTrip,
+      trips: trips.slice(0, 100).map((b) => ({
+        ref: b.ref, completedAt: b.completedAt, pickup: b.pickup || '', dropoff: b.dropoff || '', earnings: b.earnings,
+      })),
+    }));
+  }));
+
+  const TICKET_CATEGORIES = { payment: 'pay or wallet', customer: 'customer', damage: 'damaged or missing goods', vehicle: 'vehicle', app: 'app', other: 'other' };
+  const ticketLimit = createLimiter(5, 3600 * 1000);
+  app.post('/api/driver/ticket', route(async (req, res) => {
+    const b = req.body || {};
+    const message = text(b.message, 1000);
+    if (!has(TICKET_CATEGORIES, b.category)) throw fail(400, 'Please choose what it is about.');
+    if (message.length < 5) throw fail(400, 'Please tell us what happened.');
+
+    let ref = null;
+    let trip = null;
+    if (b.ref) {
+      // Checks that the trip belongs to this driver, by login or by the SMS link
+      const bookingRef = await authDriver(req, res);
+      if (!bookingRef) return;
+      ref = bookingRef.id;
+      trip = (await bookingRef.get()).data() || {};
+    }
+    const driverId = trip ? trip.driverId || null : await requireDriver(req);
+    const who = driverId || ref;
+    if (ticketLimit.blocked(who)) throw fail(429, 'You have sent several tickets already. Please wait a while.');
+    ticketLimit.hit(who);
+
+    const d = driverId ? (await drivers.doc(driverId).get()).data() || {} : {};
+    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const id = 'T-' + Array.from(crypto.randomBytes(6), (n) => letters[n % 32]).join('');
+    await tickets.doc(id).create({
+      driverId, ref, message, category: b.category, status: 'open', createdAt: Timestamp.now(),
+      driverName: d.name || trip?.driverName || null, driverPhone: d.phone || trip?.driverPhone || null,
+    });
+    sendSms(process.env.ADMIN_FALLBACK_PHONE || '0658177124',
+      `KP-Logistics: Ticket ${id} from ${d.name || 'a driver'} about ${TICKET_CATEGORIES[b.category]}. See kplogistics.online/admin.html`, null, 'ticket')
+      .catch((e) => console.error('[Ticket] SMS failed:', e.message));
+    res.json({ id });
+  }));
+
+  app.get('/api/driver/tickets', route(async (req, res) => {
+    const driverId = await requireDriver(req);
+    const snap = await tickets.where('driverId', '==', driverId).get();
+    const list = snap.docs.map((s) => ({ id: s.id, ...s.data() }))
+      .sort((x, y) => millis(y.createdAt) - millis(x.createdAt)).slice(0, 50)
+      .map(({ id, ref, category, message, status, reply = null, createdAt }) => ({ id, ref, category, message, status, reply, createdAt }));
+    res.json(toPlain({ tickets: list }));
   }));
 
   app.post('/api/driver/status', route(async (req, res) => {
@@ -494,14 +571,35 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
   // ── Admin dashboard ────────────────────────────────────────
   app.get('/api/admin/overview', route(async (req, res) => {
     await requireAdmin(req);
-    const [b, d] = await Promise.all([
+    const [b, d, t] = await Promise.all([
       bookings.orderBy('createdAt', 'desc').limit(200).get(),
       drivers.orderBy('createdAt', 'desc').limit(500).get(),
+      tickets.orderBy('createdAt', 'desc').limit(200).get(),
     ]);
     res.json({
       bookings: b.docs.map((s) => ({ id: s.id, ...toPlain(s.data()) })),
       drivers: d.docs.map((s) => adminDriverView(s.id, s.data())),
+      tickets: t.docs.map((s) => ({ id: s.id, ...toPlain(s.data()) })),
     });
+  }));
+
+  // Reply to a driver's ticket, close it or open it again.
+  app.post('/api/admin/ticket', route(async (req, res) => {
+    const by = await requireAdmin(req);
+    const { id, status } = req.body || {};
+    const reply = text(req.body?.reply, 1000);
+    if (!/^T-[A-Z2-9]{6}$/.test(String(id || '')) || !['open', 'closed'].includes(status)) throw fail(400, 'Bad request');
+    const snap = await tickets.doc(id).get();
+    if (!snap.exists) throw fail(404, 'Ticket not found.');
+    const t = snap.data();
+    const patch = { status, updatedAt: Timestamp.now(), updatedBy: by.email };
+    if (reply && reply !== t.reply) patch.reply = reply;
+    await tickets.doc(id).update(patch);
+    if (patch.reply && t.driverPhone) {
+      sendSms(t.driverPhone, `KP-Logistics: We replied to your ticket ${id}. Read it at kplogistics.online/driver-wallet.html#help`, null, 'ticket')
+        .catch((e) => console.error('[Ticket] SMS failed:', e.message));
+    }
+    res.json({ ticket: { id, ...toPlain({ ...t, ...patch }) } });
   }));
 
   // Approve one part of a driver's documents, or take the approval back.

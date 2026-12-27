@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Wallet and earnings | KP Logistics</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen pb-24">
+  <header class="bg-slate-900 text-white rounded-b-3xl px-5 pt-6 pb-8">
+    <div class="max-w-md mx-auto">
+      <p class="text-sm text-slate-300">Wallet balance</p>
+      <p id="balance" class="text-4xl font-black mt-1">R 0.00</p>
+      <div class="grid grid-cols-2 gap-3 mt-5">
+        <div class="bg-slate-800 rounded-2xl p-3"><p class="text-xs text-slate-300">Earned today</p><p id="today" class="text-lg font-black text-orange-400">R 0.00</p></div>
+        <div class="bg-slate-800 rounded-2xl p-3"><p class="text-xs text-slate-300">This week</p><p id="week" class="text-lg font-black text-orange-400">R 0.00</p></div>
+      </div>
+      <p class="text-xs text-slate-400 mt-3">You keep 88% of the fare and all of your helper money.</p>
+    </div>
+  </header>
+
+  <main class="max-w-md mx-auto px-4 mt-5">
+    <p id="loadMsg" class="text-sm text-slate-500 text-center py-6">Loading…</p>
+
+    <section id="earnings" class="hidden space-y-3">
+      <h1 class="text-lg font-black">Your trips</h1>
+      <div id="trips" class="space-y-3"></div>
+    </section>
+
+    <section id="help" class="hidden space-y-4">
+      <h1 class="text-lg font-black">Report a problem</h1>
+      <form id="ticketForm" class="bg-white rounded-3xl p-5 border border-slate-200 space-y-4">
+        <label class="block text-sm font-bold">What is it about?
+          <select id="tCategory" class="mt-1 w-full p-3 text-base bg-slate-50 border border-slate-300 rounded-xl font-normal"></select>
+        </label>
+        <label class="block text-sm font-bold">Which trip?
+          <select id="tRef" class="mt-1 w-full p-3 text-base bg-slate-50 border border-slate-300 rounded-xl font-normal"></select>
+        </label>
+        <label class="block text-sm font-bold">What happened?
+          <textarea id="tMessage" rows="4" maxlength="1000" class="mt-1 w-full p-3 text-base bg-slate-50 border border-slate-300 rounded-xl font-normal"></textarea>
+        </label>
+        <p id="tMsg" role="status" class="text-sm font-semibold"></p>
+        <button id="tSend" class="w-full bg-orange-600 text-white font-black py-4 rounded-2xl disabled:opacity-50">Send</button>
+        <p class="text-xs text-slate-500">In danger or had an accident? Call 112 or 10111 first.</p>
+      </form>
+      <h2 class="text-lg font-black">Your tickets</h2>
+      <div id="tickets" class="space-y-3"></div>
+    </section>
+  </main>
+
+  <nav class="fixed bottom-0 w-full bg-white border-t border-slate-200 py-2 flex justify-around items-center">
+    <a href="driver-portal.html" class="flex flex-col items-center p-2 text-slate-500"><i class="fa-solid fa-house text-lg"></i><span class="text-xs font-bold mt-1">Home</span></a>
+    <a href="#earnings" data-tab="earnings" class="flex flex-col items-center p-2 text-slate-500"><i class="fa-solid fa-wallet text-lg"></i><span class="text-xs font-bold mt-1">Earnings</span></a>
+    <a href="#help" data-tab="help" class="flex flex-col items-center p-2 text-slate-500"><i class="fa-solid fa-headset text-lg"></i><span class="text-xs font-bold mt-1">Help</span></a>
+  </nav>
+
+  <script type="module">
+    import { onDriver, apiGet, apiPost, logOut, TICKET_TYPES } from "./driver-session.js";
+    const $ = (id) => document.getElementById(id);
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const rand = (n) => `R ${(Number(n) || 0).toFixed(2)}`;
+    const when = (t) => (t?.seconds ? new Date(t.seconds * 1000).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+    let ready = false;
+
+    $('tCategory').innerHTML = TICKET_TYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
+
+    function showTab() {
+      const tab = location.hash === '#help' ? 'help' : 'earnings';
+      for (const id of ['earnings', 'help']) $(id).classList.toggle('hidden', !ready || id !== tab);
+      document.querySelectorAll('[data-tab]').forEach((a) => {
+        a.classList.toggle('text-orange-600', a.dataset.tab === tab);
+        a.classList.toggle('text-slate-500', a.dataset.tab !== tab);
+      });
+    }
+    addEventListener('hashchange', showTab);
+
+    const line = (label, value, cls = '') => `<div class="flex justify-between gap-3 ${cls}"><span>${label}</span><span class="whitespace-nowrap">${value}</span></div>`;
+    function tripCard(t) {
+      const e = t.earnings;
+      return `<article class="bg-white rounded-3xl p-5 border border-slate-200">
+        <div class="flex justify-between gap-3"><p class="text-sm text-slate-500">${esc(when(t.completedAt))}</p><p class="font-black text-emerald-700 whitespace-nowrap">+ ${rand(e.driverCredit)}</p></div>
+        <p class="font-bold mt-1">${esc(t.pickup)}</p><p class="text-sm text-slate-600">to ${esc(t.dropoff)}</p>
+        <div class="text-sm text-slate-600 mt-3 pt-3 border-t border-slate-100 space-y-1">
+          ${line('Customer paid', rand(e.tripFare))}
+          ${e.helperRand ? line('Helper money in that, all yours', rand(e.helperRand)) : ''}
+          ${line('KP commission', '- ' + rand(e.commission))}
+          ${e.extrasCard ? line('Waiting or return, paid by card', '+ ' + rand(e.extrasCard)) : ''}
+          ${line('Added to your wallet', rand(e.driverCredit), 'font-bold text-slate-900')}
+          ${e.extrasCash ? line('Cash you collected yourself', rand(e.extrasCash)) : ''}
+        </div>
+        <button data-ref="${esc(t.ref)}" class="mt-3 py-2 text-sm font-bold text-orange-700 underline">Something wrong with this trip?</button>
+      </article>`;
+    }
+    function ticketCard(t) {
+      const type = (TICKET_TYPES.find(([k]) => k === t.category) || [])[1] || 'Other';
+      return `<article class="bg-white rounded-3xl p-5 border border-slate-200">
+        <div class="flex justify-between gap-3"><p class="font-bold">${esc(type)}</p><p class="text-sm font-bold whitespace-nowrap ${t.status === 'closed' ? 'text-emerald-700' : 'text-orange-700'}">${t.status === 'closed' ? 'Closed' : t.reply ? 'Answered' : 'Waiting for KP'}</p></div>
+        <p class="text-xs text-slate-500">${esc(t.id)}, ${esc(when(t.createdAt))}${t.ref ? `, trip ${esc(t.ref)}` : ''}</p>
+        <p class="text-sm mt-2 whitespace-pre-line break-words">${esc(t.message)}</p>
+        ${t.reply ? `<div class="mt-3 bg-orange-50 rounded-2xl p-3 text-sm"><p class="font-bold">KP Logistics replied</p><p class="whitespace-pre-line break-words">${esc(t.reply)}</p></div>` : ''}
+      </article>`;
+    }
+
+    async function load() {
+      const [e, t] = await Promise.all([apiGet('/api/driver/earnings'), apiGet('/api/driver/tickets')]);
+      $('balance').textContent = rand(e.walletBalance);
+      $('today').textContent = rand(e.today);
+      $('week').textContent = rand(e.week);
+      $('trips').innerHTML = e.trips.map(tripCard).join('') || '<p class="bg-white rounded-3xl p-5 border border-slate-200 text-sm text-slate-600">No finished trips yet. Each trip you complete shows here, with what you earned.</p>';
+      $('tickets').innerHTML = t.tickets.map(ticketCard).join('') || '<p class="text-sm text-slate-600">You have not reported anything.</p>';
+      const chosen = $('tRef').value;
+      const active = e.activeTrip ? [[e.activeTrip, 'My current trip']] : [];
+      $('tRef').innerHTML = [['', 'Not about a trip'], ...active, ...e.trips.map((x) => [x.ref, `${when(x.completedAt)}, ${x.dropoff || x.ref}`])]
+        .map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+      $('tRef').value = chosen;
+      ready = true;
+      $('loadMsg').classList.add('hidden');
+      showTab();
+    }
+
+    $('trips').addEventListener('click', (e) => {
+      const ref = e.target.closest('[data-ref]')?.dataset.ref;
+      if (!ref) return;
+      $('tRef').value = ref;
+      $('tCategory').value = 'payment';
+      location.hash = '#help';
+      scrollTo(0, 0);
+    });
+
+    $('ticketForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const say = (msg, bad) => { $('tMsg').textContent = msg; $('tMsg').className = `text-sm font-semibold ${bad ? 'text-red-700' : 'text-emerald-700'}`; };
+      $('tSend').disabled = true;
+      say('');
+      try {
+        const { id } = await apiPost('/api/driver/ticket', { category: $('tCategory').value, ref: $('tRef').value, message: $('tMessage').value });
+        $('tMessage').value = '';
+        say(`Sent. Your ticket number is ${id}. We will reply here.`);
+        await load().catch(() => {});
+      } catch (err) { say(err.message, true); }
+      $('tSend').disabled = false;
+    });
+
+    onDriver(async (user) => {
+      if (!user) {
+        try { sessionStorage.setItem('kp_after_login', location.href); } catch (e) {}
+        location.replace('driver-portal.html');
+        return;
+      }
+      try { await load(); } catch (e) {
+        if (e.status === 401 || e.status === 403) logOut();
+        else $('loadMsg').textContent = 'Could not load your wallet. Check your connection and reload the page.';
+      }
+    });
+  </script>
+</body>
+</html>

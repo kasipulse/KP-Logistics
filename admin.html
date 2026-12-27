@@ -42,6 +42,15 @@
     <!-- Main Container (Hidden until authenticated) -->
     <main id="adminContent" class="max-w-7xl mx-auto mt-8 p-6 grid grid-cols-1 md:grid-cols-2 gap-8 hidden">
         
+        <!-- Driver tickets -->
+        <section class="bg-white p-6 rounded-2xl shadow-xl border border-slate-200 md:col-span-2">
+            <h2 class="text-xl font-bold mb-4 text-slate-800 flex items-center justify-between">
+                <span>Driver Tickets</span>
+                <span id="ticketCount" class="text-xs bg-orange-100 text-orange-700 px-2.5 py-1 rounded-full font-semibold">0 open</span>
+            </h2>
+            <div id="ticketsList" class="space-y-4 max-h-[500px] overflow-y-auto pr-2"></div>
+        </section>
+
         <!-- Live Bookings Section -->
         <section class="bg-white p-6 rounded-2xl shadow-xl border border-slate-200">
             <h2 class="text-xl font-bold mb-4 text-slate-800 flex items-center justify-between">
@@ -108,11 +117,45 @@
                 const data = await adminGet('/api/admin/overview');
                 document.getElementById('adminLogin').classList.add('hidden');
                 document.getElementById('adminContent').classList.remove('hidden');
+                tickets = data.tickets;
+                showTickets();
                 showAdminData(data);
             } catch (e) {
                 document.getElementById('adminLoginMsg').textContent = e.message;
                 if (e.status === 403) signOut(auth);
             }
+        });
+
+        let tickets = [];
+        const TOPICS = { payment: 'Pay or wallet', customer: 'Customer', damage: 'Damaged or missing goods', vehicle: 'Vehicle', app: 'App', other: 'Other' };
+        function showTickets() {
+            const open = tickets.filter((t) => t.status === 'open');
+            document.getElementById('ticketCount').textContent = `${open.length} open`;
+            document.getElementById('ticketsList').innerHTML = [...open, ...tickets.filter((t) => t.status !== 'open')].map((t) => `
+                <div data-ticket="${esc(t.id)}" class="p-4 border border-slate-200 bg-slate-50 rounded-xl space-y-2 ${t.status === 'open' ? '' : 'opacity-70'}">
+                    <div class="flex justify-between gap-3 text-sm"><b>${esc(TOPICS[t.category])}</b><span class="whitespace-nowrap">${t.status === 'open' ? (t.reply ? 'Answered, still open' : 'Needs a reply') : 'Closed'}</span></div>
+                    <p class="text-xs text-slate-500">${esc(t.id)} | ${esc(t.driverName)} | ${esc(t.driverPhone)}${t.ref ? ` | Trip ${esc(t.ref)}` : ''} | ${t.createdAt ? new Date(t.createdAt.seconds * 1000).toLocaleString('en-ZA') : ''}</p>
+                    <p class="text-sm text-slate-800 whitespace-pre-line break-words">${esc(t.message)}</p>
+                    <textarea rows="2" maxlength="1000" aria-label="Reply to ${esc(t.id)}" placeholder="Your reply" class="w-full p-3 text-base border border-slate-300 rounded-lg">${t.reply ? esc(t.reply) : ''}</textarea>
+                    <div class="flex gap-2">
+                        <button data-do="open" class="bg-orange-600 text-white text-sm font-bold px-4 py-2.5 rounded-lg">${t.status === 'open' ? 'Send reply' : 'Open again'}</button>
+                        ${t.status === 'open' ? '<button data-do="closed" class="bg-white border border-slate-300 text-sm font-bold px-4 py-2.5 rounded-lg">Close ticket</button>' : ''}
+                    </div>
+                </div>`).join('') || '<p class="text-sm text-slate-500">No tickets yet.</p>';
+        }
+        document.getElementById('ticketsList').addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-do]');
+            if (!b) return;
+            const card = b.closest('[data-ticket]');
+            const old = tickets.find((t) => t.id === card.dataset.ticket);
+            const reply = card.querySelector('textarea').value.trim();
+            if (b.dataset.do === 'open' && old.status === 'open' && (!reply || reply === old.reply)) return alert('Please write a new reply first.');
+            b.disabled = true;
+            try {
+                const { ticket } = await adminGet('/api/admin/ticket', { id: old.id, status: b.dataset.do, reply });
+                tickets = tickets.map((t) => (t.id === ticket.id ? ticket : t));
+                showTickets();
+            } catch (err) { b.disabled = false; alert(err.message); }
         });
 
         const CHECKS = [['id', 'saIdVerified', 'ID'], ['license', 'licenseVerified', 'Licence'], ['bank', 'bankVerified', 'Bank']];
