@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const express = require('express');
 const { BASE_PRICES, WEIGHT_PREMIUMS, ZONES, MAX_HELPERS, has, calcBookingFare, fareConfig } = require('../lib/fare');
 const { whyNotReady, dayKey } = require('../lib/driver');
+const { nextPayday, payableUntil, cents, finishedDay, isOwed } = require('../lib/payout');
 const { hashSecret, verifySecret, clientIp, createLimiter } = require('../lib/security');
 const { trackView, tripView, driverView, adminDriverView, toPlain } = require('../lib/views');
 
@@ -26,6 +27,7 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
   const secrets = db.collection('driverSecrets');
   const bookings = db.collection('bookings');
   const tickets = db.collection('tickets');
+  const payouts = db.collection('payouts');
 
   const fail = (status, message, code) => Object.assign(new Error(message), { status, code });
   const route = (handler) => async (req, res) => {
@@ -262,14 +264,14 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
 
   // ── Wallet, earnings and tickets ───────────────────────────
   const millis = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : 0);
-  const cents = (n) => Math.round((Number(n) || 0) * 100);
 
   app.get('/api/driver/earnings', route(async (req, res) => {
     const driverId = await requireDriver(req);
-    const [snap, done, activeTrip] = await Promise.all([
+    const [snap, done, activeTrip, paid] = await Promise.all([
       drivers.doc(driverId).get(),
       bookings.where('driverId', '==', driverId).where('status', '==', 'Completed').get(),
       findActiveTrip(driverId),
+      payouts.where('driverId', '==', driverId).get(),
     ]);
     if (!snap.exists) throw fail(401, 'Driver account not found.');
     const trips = done.docs.map((s) => ({ ref: s.id, ...s.data() }))
@@ -279,14 +281,22 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     const today = dayKey();
     const weekday = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7;
     const monday = dayKey(new Date(Date.parse(`${today}T12:00:00Z`) - weekday * 864e5));
-    const since = (day) => trips.filter((b) => dayKey(new Date(millis(b.completedAt))) >= day)
+    const since = (day) => trips.filter((b) => !b.notOwed && dayKey(new Date(millis(b.completedAt))) >= day)
       .reduce((sum, b) => sum + cents(b.earnings.driverCredit), 0) / 100;
     res.json(toPlain({
       walletBalance: snap.data().walletBalance || 0,
       today: since(today),
       week: since(monday),
       activeTrip,
+      nextPayout: {
+        ...nextPayday(),
+        amount: trips.filter((b) => isOwed(b) && finishedDay(b) <= nextPayday().cutoff).reduce((sum, b) => sum + cents(b.earnings.driverCredit), 0) / 100,
+      },
+      payouts: paid.docs.map((s) => ({ id: s.id, ...s.data() })).filter((p) => p.status === 'paid')
+        .sort((x, y) => millis(y.paidAt) - millis(x.paidAt)).slice(0, 50)
+        .map(({ id, amountCents, paidAt, bankLast4, refs }) => ({ id, amount: amountCents / 100, paidAt, bankLast4, trips: refs.length })),
       trips: trips.slice(0, 100).map((b) => ({
+        paid: !!b.payoutId, notOwed: b.notOwed?.reason || null,
         ref: b.ref, completedAt: b.completedAt, pickup: b.pickup || '', dropoff: b.dropoff || '', earnings: b.earnings,
       })),
     }));
@@ -581,6 +591,114 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
       drivers: d.docs.map((s) => adminDriverView(s.id, s.data())),
       tickets: t.docs.map((s) => ({ id: s.id, ...toPlain(s.data()) })),
     });
+  }));
+
+  // ── Paying drivers ─────────────────────────────────────────
+  // This only keeps the record. The money itself is sent from the bank.
+  app.get('/api/admin/payouts', route(async (req, res) => {
+    await requireAdmin(req);
+    const [done, all, history] = await Promise.all([
+      bookings.where('status', '==', 'Completed').get(),
+      drivers.get(),
+      payouts.orderBy('paidAt', 'desc').limit(50).get(),
+    ]);
+    const until = payableUntil();
+    const people = new Map(all.docs.map((s) => [s.id, s.data()]));
+    const byDriver = new Map();
+    done.docs.forEach((s) => {
+      const b = s.data();
+      if (!isOwed(b)) return;
+      if (!byDriver.has(b.driverId)) byDriver.set(b.driverId, { due: [], later: [] });
+      const trip = { ref: s.id, day: finishedDay(b), dropoff: b.dropoff || '', amountCents: cents(b.earnings.driverCredit) };
+      byDriver.get(b.driverId)[trip.day <= until ? 'due' : 'later'].push(trip);
+    });
+    const total = (list) => list.reduce((sum, t) => sum + t.amountCents, 0);
+    const list = [...byDriver].map(([driverId, { due, later }]) => {
+      const d = people.get(driverId) || {};
+      const k = d.bankingDetails || {};
+      return {
+        driverId, name: d.name || null, phone: d.phone || null, bankVerified: !!d.bankVerified,
+        bank: { bankName: k.bankName || d.bankName || '', accountHolder: k.accountHolder || '', accountNumber: String(k.accountNumber || d.bankAccount || ''), branchCode: k.branchCode || '', accountType: k.accountType || '' },
+        due, later, dueCents: total(due), laterCents: total(later), walletCents: cents(d.walletBalance),
+      };
+    }).sort((x, y) => y.dueCents - x.dueCents);
+    res.json(toPlain({ until, ...nextPayday(), drivers: list, history: history.docs.map((s) => ({ id: s.id, ...s.data() })) }));
+  }));
+
+  const validDriverId = (id) => /^[A-Za-z0-9_-]{1,64}$/.test(String(id || ''));
+
+  // Record that these exact trips were paid. Refuses anything that changed since the list was loaded.
+  app.post('/api/admin/payouts/paid', route(async (req, res) => {
+    const by = await requireAdmin(req);
+    const { driverId, refs, amountCents } = req.body || {};
+    if (!validDriverId(driverId) || !Array.isArray(refs) || !refs.length || refs.length > 200 || new Set(refs).size !== refs.length || !refs.every(isValidRef)) throw fail(400, 'Bad request');
+    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const id = 'P-' + Array.from(crypto.randomBytes(6), (n) => letters[n % 32]).join('');
+    const driver = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(drivers.doc(driverId));
+      if (!snap.exists) throw fail(404, 'Driver not found.');
+      const d = snap.data();
+      const trips = [];
+      for (const ref of refs) trips.push(await tx.get(bookings.doc(ref)));
+      if (!d.bankVerified) throw fail(409, 'Approve this driver\'s bank details first.');
+      if (trips.some((t) => !t.exists || t.data().driverId !== driverId || !isOwed(t.data()))) throw fail(409, 'One of these trips was already paid or changed. Reload the page.');
+      const sum = trips.reduce((n, t) => n + cents(t.data().earnings.driverCredit), 0);
+      if (sum !== amountCents) throw fail(409, 'The amount has changed. Reload the page.');
+      if (sum > cents(d.walletBalance)) throw fail(409, `This driver's wallet is only R${(cents(d.walletBalance) / 100).toFixed(2)}. Check the trips before you pay.`);
+      const account = String(d.bankingDetails?.accountNumber || d.bankAccount || '');
+      tx.set(payouts.doc(id), {
+        driverId, driverName: d.name || null, refs, amountCents: sum, status: 'paid', paidAt: Timestamp.now(), paidBy: by.email,
+        bankName: d.bankingDetails?.bankName || d.bankName || null, bankLast4: account.slice(-4),
+      });
+      trips.forEach((t) => tx.update(bookings.doc(t.id), { payoutId: id }));
+      tx.update(drivers.doc(driverId), { walletBalance: (cents(d.walletBalance) - sum) / 100 });
+      return { phone: d.phone, last4: account.slice(-4) };
+    });
+    if (driver.phone) {
+      sendSms(driver.phone, `KP-Logistics: We paid R${(amountCents / 100).toFixed(2)} to your account ending ${driver.last4}, for ${refs.length} trip${refs.length === 1 ? '' : 's'}. Ref ${id}. See kplogistics.online/driver-wallet.html`, null, 'payout')
+        .catch((e) => console.error('[Payout] SMS failed:', e.message));
+    }
+    res.json({ id });
+  }));
+
+  // Marked as paid by mistake: put the money back in the wallet.
+  app.post('/api/admin/payouts/undo', route(async (req, res) => {
+    const by = await requireAdmin(req);
+    const id = String(req.body?.id || '');
+    if (!/^P-[A-Z2-9]{6}$/.test(id)) throw fail(400, 'Bad request');
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(payouts.doc(id));
+      if (!snap.exists || snap.data().status !== 'paid') throw fail(409, 'This payout was already undone.');
+      const p = snap.data();
+      const d = await tx.get(drivers.doc(p.driverId));
+      if (!d.exists) throw fail(404, 'Driver not found.');
+      tx.update(payouts.doc(id), { status: 'undone', undoneAt: Timestamp.now(), undoneBy: by.email });
+      p.refs.forEach((ref) => tx.update(bookings.doc(ref), { payoutId: null }));
+      tx.update(drivers.doc(p.driverId), { walletBalance: (cents(d.data().walletBalance) + p.amountCents) / 100 });
+    });
+    res.json({ ok: true });
+  }));
+
+  // A test or refunded trip: take it off what the driver is owed, and say why.
+  app.post('/api/admin/payouts/not-owed', route(async (req, res) => {
+    const by = await requireAdmin(req);
+    const { ref } = req.body || {};
+    const reason = text(req.body?.reason, 200);
+    if (!isValidRef(ref) || reason.length < 3) throw fail(400, 'Please give a reason. The driver will see it.');
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(bookings.doc(ref));
+      if (!snap.exists || !isOwed(snap.data())) throw fail(409, 'This trip was already paid or removed.');
+      const b = snap.data();
+      const d = await tx.get(drivers.doc(b.driverId));
+      if (!d.exists) throw fail(404, 'Driver not found.');
+      const credit = cents(b.earnings.driverCredit);
+      const today = dayKey();
+      const patch = { walletBalance: (cents(d.data().walletBalance) - credit) / 100 };
+      if (d.data().earnedDay === today && finishedDay(b) === today) patch.earnedToday = Math.max(0, cents(d.data().earnedToday) - credit) / 100;
+      tx.update(bookings.doc(ref), { notOwed: { reason, by: by.email, at: Timestamp.now() } });
+      tx.update(drivers.doc(b.driverId), patch);
+    });
+    res.json({ ok: true });
   }));
 
   // Reply to a driver's ticket, close it or open it again.
