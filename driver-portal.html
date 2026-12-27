@@ -123,7 +123,7 @@
       <div>
         <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Wallet Balance</p>
         <p id="walletBalance" class="text-3xl font-black text-slate-900 mt-1">R 0.00</p>
-        <p id="todayEarnings" class="text-xs text-emerald-500 font-semibold mt-1"><i class="fa-solid fa-arrow-trend-up mr-1"></i> R0 earned today</p>
+        <p id="todayEarnings" class="text-xs text-emerald-500 font-semibold mt-1"><i class="fa-solid fa-arrow-trend-up mr-1"></i> <span id="todayAmount">R 0.00</span> earned today</p>
       </div>
       <div class="w-12 h-12 bg-slate-50 rounded-xl flex items-center justify-center text-slate-400">
         <i class="fa-solid fa-wallet text-xl"></i>
@@ -371,8 +371,14 @@
       // Wallet & Payout
       const balance = driverData.walletBalance || 0;
       document.getElementById('walletBalance').textContent = `R ${balance.toFixed(2)}`;
+      document.getElementById('todayAmount').textContent = `R ${(driverData.earnedToday || 0).toFixed(2)}`;
+      const nextFriday = () => {
+        const d = new Date();
+        d.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7 || 7));
+        return d.toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'short' });
+      };
       if (driverData.bankVerified && driverData.licenseVerified) {
-        document.getElementById('payoutDate').textContent = "Friday, 28 Nov";
+        document.getElementById('payoutDate').textContent = nextFriday();
         document.getElementById('payoutBank').textContent = `${driverData.bankName || 'Bank'} (****${driverData.bankLast4 || ''})`;
         document.getElementById('payoutAmount').textContent = `R ${balance.toFixed(2)}`;
         document.getElementById('verificationStatusText').textContent = "Fully Verified";
@@ -380,7 +386,7 @@
       } else {
         document.getElementById('payoutDate').textContent = "Pending Verification";
         document.getElementById('payoutAmount').textContent = "R 0.00";
-        document.getElementById('payoutBank').textContent = "No Bank Linked";
+        document.getElementById('payoutBank').textContent = driverData.bankLast4 ? "Bank details being checked" : "No Bank Linked";
         document.getElementById('verificationStatusText').textContent = "Action Required";
         document.getElementById('verificationStatusText').className = "text-[10px] text-red-500 font-bold";
       }

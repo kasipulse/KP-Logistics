@@ -87,8 +87,10 @@
         // Customers and drivers type this text, so it must never run as code here.
         const esc = (v) => String(v || 'N/A').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-        async function adminGet(path) {
-            const r = await fetch(path, { headers: { Authorization: 'Bearer ' + await auth.currentUser.getIdToken() } });
+        async function adminGet(path, body) {
+            const headers = { Authorization: 'Bearer ' + await auth.currentUser.getIdToken() };
+            if (body) headers['Content-Type'] = 'application/json';
+            const r = await fetch(path, { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body) });
             const data = await r.json().catch(() => ({}));
             if (!r.ok) throw Object.assign(new Error(data.error || 'Request failed'), { status: r.status });
             return data;
@@ -110,6 +112,32 @@
             } catch (e) {
                 document.getElementById('adminLoginMsg').textContent = e.message;
                 if (e.status === 403) signOut(auth);
+            }
+        });
+
+        const CHECKS = [['id', 'saIdVerified', 'ID'], ['license', 'licenseVerified', 'Licence'], ['bank', 'bankVerified', 'Bank']];
+        const verifyBox = (d) => `
+            <p class="text-xs font-bold ${d.ready ? 'text-emerald-700' : 'text-red-600'}">${d.ready ? 'Can take trips' : 'Cannot take trips yet. Needs licence, bank, profile photo and number plate.'}</p>
+            <div class="flex flex-wrap gap-2 mt-2">${CHECKS.map(([check, field, label]) => `
+                <button data-verify="${check}" data-id="${esc(d.id)}" data-name="${esc(d.name)}" data-label="${label}" data-on="${d[field] ? 1 : ''}"
+                    class="px-3 py-2.5 rounded-lg text-xs font-bold border ${d[field] ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-300 text-slate-700'}">${d[field] ? `${label} approved ✓` : `Approve ${label === 'ID' ? 'ID' : label.toLowerCase()}`}</button>`).join('')}</div>
+            <p class="text-xs text-slate-500 mt-1">Profile photo: ${d.photoUrl ? 'added' : 'missing'} | Plate: ${d.vehiclePlate || d.plate ? esc(d.vehiclePlate || d.plate) : 'missing'}</p>`;
+
+        document.getElementById('driversList').addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-verify]');
+            if (!b) return;
+            const approved = !b.dataset.on;
+            const ask = approved
+                ? `Have you checked the ${b.dataset.label} details of ${b.dataset.name}?`
+                : `Take back the ${b.dataset.label} approval of ${b.dataset.name}?`;
+            if (!confirm(ask)) return;
+            b.disabled = true;
+            try {
+                const { driver } = await adminGet('/api/admin/verify', { driverId: b.dataset.id, check: b.dataset.verify, approved });
+                b.closest('[data-box]').innerHTML = verifyBox(driver);
+            } catch (err) {
+                b.disabled = false;
+                alert(err.message);
             }
         });
 
@@ -201,6 +229,7 @@
                         </div>
 
                         <div class="pt-1">${docLinks}</div>
+                        <div data-box class="pt-2 border-t border-slate-200">${verifyBox(data)}</div>
                     `;
                     driversContainer.appendChild(card);
                 });

@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const { BASE_PRICES, WEIGHT_PREMIUMS, ZONES, MAX_HELPERS, has, calcBookingFare, fareConfig } = require('../lib/fare');
+const { whyNotReady } = require('../lib/driver');
 const { hashSecret, verifySecret, clientIp, createLimiter } = require('../lib/security');
 const { trackView, tripView, driverView, adminDriverView, toPlain } = require('../lib/views');
 
@@ -271,8 +272,7 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
       const snap = await tx.get(drivers.doc(driverId));
       if (!snap.exists) throw fail(401, 'Driver account not found.');
       const d = snap.data();
-      if (online && (!d.licenseVerified || !d.bankVerified)) throw fail(403, 'Your documents must be verified before you can go online.');
-      if (online && (!d.photoUrl || !(d.vehiclePlate || d.plate))) throw fail(403, 'Please complete your profile first (photo and vehicle plate).');
+      if (online && whyNotReady(d)) throw fail(403, whyNotReady(d));
       tx.update(drivers.doc(driverId), online
         ? { status: 'online', lat, lng, lastPing: Timestamp.now() }
         : { status: 'offline' });
@@ -502,6 +502,26 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
       bookings: b.docs.map((s) => ({ id: s.id, ...toPlain(s.data()) })),
       drivers: d.docs.map((s) => adminDriverView(s.id, s.data())),
     });
+  }));
+
+  // Approve one part of a driver's documents, or take the approval back.
+  const CHECKS = { id: 'saIdVerified', license: 'licenseVerified', bank: 'bankVerified' };
+  app.post('/api/admin/verify', route(async (req, res) => {
+    const by = await requireAdmin(req);
+    const { driverId, check, approved } = req.body || {};
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(String(driverId || '')) || !has(CHECKS, check) || typeof approved !== 'boolean') throw fail(400, 'Bad request');
+    const updated = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(drivers.doc(driverId));
+      if (!snap.exists) throw fail(404, 'Driver not found.');
+      const d = snap.data();
+      if (check === 'bank' && approved && !d.bankingDetails?.accountNumber && !d.bankAccount) throw fail(400, 'This driver has not added bank details yet.');
+      const patch = { [CHECKS[check]]: approved, [`${CHECKS[check]}At`]: Timestamp.now(), [`${CHECKS[check]}By`]: by?.email || null };
+      const next = { ...d, ...patch };
+      if (d.status === 'online' && whyNotReady(next)) next.status = patch.status = 'offline';
+      tx.update(drivers.doc(driverId), patch);
+      return next;
+    });
+    res.json({ driver: adminDriverView(driverId, updated) });
   }));
 
   // A short-lived link to one private document.
