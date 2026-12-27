@@ -22,7 +22,8 @@ window.addEventListener("unhandledrejection", (event) => {
 
 let currentUser = null;
 let bookingDataToResume = null;
-let calculatedDistanceKm = 15;
+let calculatedDistanceKm = null; // unknown until a route is found: never guess a price
+let distanceFor = '';
 
 const loginModal = document.getElementById('loginModal');
 const userSessionBanner = document.getElementById('userSessionBanner');
@@ -120,22 +121,40 @@ function getSelectedWeight() {
     return selected ? selected.value : 'base';
 }
 
-window.calculateRouteDistance = function () {
-    const pickup = document.getElementById('pickup').value;
-    const dropoff = document.getElementById('dropoff').value;
-    if (!pickup || !dropoff || typeof google === 'undefined') return;
-
-    const service = new google.maps.DistanceMatrixService();
-    service.getDistanceMatrix({
-        origins: [pickup], destinations: [dropoff], travelMode: 'DRIVING',
-        unitSystem: google.maps.UnitSystem.METRIC, region: 'za'
-    }, (response, status) => {
-        if (status === 'OK') {
-            const results = response.rows[0]?.elements[0];
-            if (results && results.status === 'OK') calculatedDistanceKm = results.distance.value / 1000;
-        }
-        updateEstimateDisplay();
+function browserDistance(pickup, dropoff) {
+    return new Promise((resolve) => {
+        if (typeof google === 'undefined' || !google.maps?.DistanceMatrixService) return resolve(null);
+        setTimeout(() => resolve(null), 6000);
+        new google.maps.DistanceMatrixService().getDistanceMatrix({
+            origins: [pickup], destinations: [dropoff], travelMode: 'DRIVING',
+            unitSystem: google.maps.UnitSystem.METRIC, region: 'za'
+        }, (response, status) => {
+            const result = status === 'OK' ? response.rows[0]?.elements[0] : null;
+            resolve(result?.status === 'OK' ? result.distance.value / 1000 : null);
+        });
     });
+}
+
+window.calculateRouteDistance = async function () {
+    const pickup = document.getElementById('pickup').value.trim();
+    const dropoff = document.getElementById('dropoff').value.trim();
+    const wanted = pickup && dropoff ? `${pickup}|${dropoff}` : '';
+    if (wanted === distanceFor) return;
+    distanceFor = wanted;
+    calculatedDistanceKm = null;
+    updateEstimateDisplay();
+    if (!wanted) return;
+
+    let km = await browserDistance(pickup, dropoff).catch(() => null);
+    if (km === null && distanceFor === wanted) {
+        km = await fetch('/api/distance', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pickup, dropoff })
+        }).then((r) => (r.ok ? r.json() : null)).then((d) => d?.distanceKm ?? null).catch(() => null);
+    }
+    if (distanceFor !== wanted) return; // the addresses changed while we waited
+    calculatedDistanceKm = km;
+    if (km === null) distanceFor = ''; // let the next change try again
+    updateEstimateDisplay();
 };
 
 function calculateFinalFare() {
@@ -143,7 +162,7 @@ function calculateFinalFare() {
     const weightCategory = getSelectedWeight();
     const assistantCount = parseInt(document.getElementById('assistantCount')?.value) || 0;
 
-    if (!fareConfig) return null;
+    if (!fareConfig || calculatedDistanceKm === null) return null;
     const { basePrices, weightPremiums, fuelPerKm, helperFee, commissionRate } = fareConfig;
 
     // Fuel covers the drive there and back.
@@ -162,7 +181,8 @@ function updateEstimateDisplay() {
         return;
     }
     priceContainer.classList.remove('hidden');
-    priceEstimateEl.innerText = `R ${calculateFinalFare()}.00`;
+    const fare = calculateFinalFare();
+    priceEstimateEl.innerText = fare === null ? 'Working out…' : `R ${fare}.00`;
 }
 
 window.updateEstimateDisplay = updateEstimateDisplay; // the helper +/- buttons in index.html use this
@@ -191,7 +211,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 window.calculateRouteDistance();
             });
         }
-        if (dropoffInput) new google.maps.places.Autocomplete(dropoffInput, options);
+        if (dropoffInput) {
+            new google.maps.places.Autocomplete(dropoffInput, options)
+                .addListener('place_changed', () => window.calculateRouteDistance());
+        }
     }
 
     const urlParams = new URLSearchParams(window.location.search);

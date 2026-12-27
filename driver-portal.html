@@ -232,17 +232,17 @@
     </details>
 
     <!-- Support -->
-    <a href="https://wa.me/27821234567" class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/60 flex items-center justify-between cursor-pointer block">
+    <a href="mailto:support@kplogistics.online" class="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/60 flex items-center justify-between cursor-pointer block">
       <div class="flex items-center space-x-3">
         <div class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-600">
           <i class="fa-solid fa-headset"></i>
         </div>
         <div>
           <p class="text-sm font-bold text-slate-900">Driver Support</p>
-          <p class="text-[10px] text-slate-500">Chat with dispatch on WhatsApp</p>
+          <p class="text-[10px] text-slate-500">Email dispatch</p>
         </div>
       </div>
-      <i class="fa-brands fa-whatsapp text-emerald-500 text-xl"></i>
+      <i class="fa-solid fa-envelope text-orange-500 text-xl"></i>
     </a>
   </main>
 
@@ -328,6 +328,10 @@
     onDriver((user) => {
       clearInterval(refreshTimer);
       if (!user) { showLogin(); return; }
+      // Opened from a trip link: go back to that trip
+      const back = sessionStorage.getItem('kp_after_login');
+      sessionStorage.removeItem('kp_after_login');
+      if (back && back.startsWith(location.origin + '/driver-update.html?')) { location.replace(back); return; }
       loginModal.classList.add('hidden');
       refresh();
       refreshTimer = setInterval(() => { if (!document.hidden) refresh(); }, 10000);

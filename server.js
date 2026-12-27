@@ -132,6 +132,18 @@ function buildSettlement(b, waiting, includeReturn) {
 }
 // LIFECYCLE-HELPERS-END
 
+// The driver details a booking carries, for the customer's tracking page and the payout.
+function driverOnBooking(id, d) {
+  return {
+    driverId: id,
+    driverName: d.name || null,
+    vehiclePlate: d.vehiclePlate || d.plate || d.registration || d.vehicleReg || null,
+    driverPhotoUrl: d.photoUrl || d.photoURL || d.profilePhoto || d.profilePic || d.profileImage || d.avatar || d.image || null,
+    driverPhone: d.phone || null,
+    assignedAt: admin.firestore.Timestamp.now(),
+  };
+}
+
 async function createDriverToken(bookingId) {
   const token = crypto.randomBytes(16).toString('hex');
   await db.collection('bookingSecrets').doc(bookingId).set(
@@ -419,12 +431,7 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
 
           await bookingDoc.ref.update({
             status: 'Assigned',
-            driverId: assignedDriver.id,
-            driverName: assignedDriver.name || null,
-            vehiclePlate: assignedDriver.vehiclePlate || assignedDriver.plate || assignedDriver.registration || assignedDriver.vehicleReg || null,
-            driverPhotoUrl: assignedDriver.photoUrl || assignedDriver.photoURL || assignedDriver.profilePhoto || assignedDriver.profilePic || assignedDriver.profileImage || assignedDriver.avatar || assignedDriver.image || null,
-            driverPhone: assignedDriver.phone || null,
-            assignedAt: admin.firestore.FieldValue.serverTimestamp()
+            ...driverOnBooking(assignedDriver.id, assignedDriver),
           });
 
           await db.collection('drivers').doc(assignedDriver.id).update({
@@ -444,7 +451,7 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
           `Track: kplogistics.online/track.html?ref=${bookingId}`;
 
         const driverMsg =
-          `NEW LOAD! Ref:${bookingRef}. ` +
+          `${assignedDriver ? 'NEW LOAD!' : 'NO DRIVER ONLINE. Forward this to a driver, who must log in to accept.'} Ref:${bookingRef}. ` +
           `From:${booking.pickup} To:${booking.dropoff} ` +
           `(${booking.vehicleType}, Helpers:${booking.assistantCount || booking.assistantsRequested || 0}). ` +
           `Client:${booking.phone}. Fare:${booking.estimatedFare}. ` +
@@ -569,6 +576,8 @@ app.post('/api/driver/action', async (req, res) => {
     const action = String(req.body.action || '');
     const note = String(req.body.note || '').trim().slice(0, 300);
     const outcome = { finalize: false, sms: null, phone: null };
+    // The SMS link alone cannot accept a trip: we must know which driver is taking it, to pay them and show them to the customer.
+    const acceptingId = action === 'accept' ? await api.requireDriver(req) : null;
 
     await db.runTransaction(async (tx) => {
       outcome.finalize = false;
@@ -577,6 +586,8 @@ app.post('/api/driver/action', async (req, res) => {
       const snap = await tx.get(bookingRef);
       if (!snap.exists) throw httpErr(404, 'Booking not found');
       const b = snap.data();
+      const driverRef = acceptingId ? db.collection('drivers').doc(acceptingId) : null;
+      const driver = driverRef ? (await tx.get(driverRef)).data() : null;
       const status = b.status;
       const now = admin.firestore.Timestamp.now();
       const nowMs = now.toMillis();
@@ -589,6 +600,14 @@ app.post('/api/driver/action', async (req, res) => {
         if (!simple.from.includes(status)) throw httpErr(409, `Cannot do "${action}" while the trip is "${status}".`);
         patch.status = simple.to;
         simple.stamps.forEach((f) => { patch[f] = now; });
+        if (action === 'accept') {
+          if (!driver) throw httpErr(401, 'Driver account not found.');
+          if (!driver.licenseVerified || !driver.bankVerified) throw httpErr(403, 'Your documents must be verified before you can accept trips.');
+          if (driver.status === 'busy') throw httpErr(409, 'Please finish your current trip first.');
+          if (driver.vehicleType !== b.vehicleType) throw httpErr(403, 'This trip needs a different vehicle type.');
+          Object.assign(patch, driverOnBooking(acceptingId, driver));
+          outcome.sms = `KP-Logistics: ${driver.name || 'Your driver'} is assigned to your trip. Track: kplogistics.online/track.html?ref=${bookingRef.id}`;
+        }
         if (!b.waitRule) patch.waitRule = rule;
         if (action === 'loaded') {
           patch['waiting.pickup'] = calcWait(tsMillis(b.arrivedPickupAt || b.arrivedAt), nowMs, rule);
@@ -644,6 +663,7 @@ app.post('/api/driver/action', async (req, res) => {
       }
 
       tx.update(bookingRef, patch);
+      if (driverRef) tx.update(driverRef, { status: 'busy' });
     });
 
     if (outcome.finalize) await finalizeTrip(bookingRef.id);

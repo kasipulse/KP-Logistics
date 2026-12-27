@@ -23,12 +23,26 @@
 
   <!-- Page heading -->
   <div class="px-5 pt-5 pb-3 flex items-end justify-between">
-    <h1 id="headline" class="text-2xl font-black tracking-tight text-slate-900">ON OUR WAY!</h1>
+    <h1 id="headline" class="text-2xl font-black tracking-tight text-slate-900">Loading…</h1>
     <span id="departBadge" class="text-[10px] font-bold uppercase tracking-wider text-slate-500">—</span>
   </div>
 
-  <!-- Map card -->
-  <div class="px-4">
+  <p id="statusSub" class="px-5 pb-4 -mt-2 text-sm text-slate-600"></p>
+
+  <!-- Something the customer must do: approve a return, or pay extra charges -->
+  <div id="actionCard" class="hidden mx-4 mb-4 bg-orange-50 border border-orange-200 rounded-3xl p-5 space-y-3">
+    <p id="actionTitle" class="text-lg font-black text-slate-900"></p>
+    <p id="actionText" class="text-sm text-slate-700"></p>
+    <div id="returnButtons" class="hidden grid grid-cols-2 gap-3">
+      <button id="btnApprove" class="bg-orange-600 hover:bg-orange-700 text-white font-bold py-3.5 rounded-xl text-sm disabled:opacity-50">Approve return</button>
+      <button id="btnDecline" class="bg-white border border-slate-300 text-slate-900 font-bold py-3.5 rounded-xl text-sm disabled:opacity-50">Decline</button>
+    </div>
+    <button id="btnPayExtras" class="hidden w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3.5 rounded-xl text-sm disabled:opacity-50">Pay by card</button>
+    <p id="actionError" class="text-sm font-semibold text-red-700"></p>
+  </div>
+
+  <!-- Map card, shown while the driver is sharing location -->
+  <div id="mapCard" class="hidden px-4">
     <div class="bg-slate-50 rounded-3xl overflow-hidden border border-slate-200 shadow-sm">
       <div id="map" class="w-full h-64"></div>
       <p id="distAway" class="px-4 py-3 text-xs font-semibold text-slate-700"></p>
@@ -55,13 +69,13 @@
 
   <!-- Timeline -->
   <div class="px-5 py-5">
-    <div class="flex items-center justify-between mb-4">
+    <div id="etaRow" class="hidden flex items-center justify-between mb-4">
       <span id="etaPill" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-black uppercase tracking-wider">
         <i class="fa-regular fa-clock"></i><span id="etaText">—</span>
       </span>
       <div class="text-right">
         <p id="etaMain" class="text-sm font-black text-slate-900">—</p>
-        <p id="etaSub" class="text-[10px] text-slate-500">Delivery promise</p>
+        <p id="etaSub" class="text-[10px] text-slate-500"></p>
       </div>
     </div>
 
@@ -90,6 +104,18 @@
         <div class="step-dot absolute -left-8 w-7 h-7 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-xs"><i class="fa-solid fa-location-dot"></i></div>
         <p class="text-sm font-black text-slate-900">Arrived at Pickup</p>
         <p id="arrivedAt" class="text-[11px] text-slate-500 mt-0.5">—</p>
+      </div>
+
+      <div id="step-transit" class="relative opacity-40">
+        <div class="step-dot absolute -left-8 w-7 h-7 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-xs"><i class="fa-solid fa-boxes-packing"></i></div>
+        <p class="text-sm font-black text-slate-900">Loaded and on the Way</p>
+        <p id="transitAt" class="text-[11px] text-slate-500 mt-0.5">—</p>
+      </div>
+
+      <div id="step-dropoff" class="relative opacity-40">
+        <div class="step-dot absolute -left-8 w-7 h-7 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center text-xs"><i class="fa-solid fa-flag-checkered"></i></div>
+        <p class="text-sm font-black text-slate-900">Arrived at Drop-off</p>
+        <p id="dropoffAt" class="text-[11px] text-slate-500 mt-0.5">—</p>
       </div>
 
       <div id="step-completed" class="relative opacity-40">
@@ -133,8 +159,8 @@
 
   <!-- Help -->
   <div class="px-5 py-3 text-center">
-    <a href="https://wa.me/27821234567" class="text-xs text-slate-500 hover:text-orange-600 font-semibold">
-      Need help? Chat to support →
+    <a href="mailto:support@kplogistics.online" class="text-xs text-slate-500 hover:text-orange-600 font-semibold">
+      Need help? Email support@kplogistics.online
     </a>
   </div>
 
@@ -171,8 +197,13 @@
       'Payment Review':  { title: 'CHECKING PAYMENT',   sub: 'We are checking your payment and will contact you.', icon: 'fa-hourglass-half' },
       'Paid':            { title: 'PAYMENT RECEIVED',   sub: 'Matching you with a driver…',          icon: 'fa-credit-card' },
       'Assigned':        { title: 'DRIVER ASSIGNED',    sub: 'Your driver is getting ready.',        icon: 'fa-user-check' },
-      'En Route':        { title: 'ON OUR WAY!',        sub: 'Your driver is on the way to pickup.', icon: 'fa-truck-fast' },
-      'Arrived':         { title: 'DRIVER HAS ARRIVED', sub: 'Your driver is at the pickup point.',  icon: 'fa-location-dot' },
+      'En Route':        { title: 'ON OUR WAY!',        sub: 'Your driver is on the way to pickup.' },
+      'Arrived':         { title: 'DRIVER HAS ARRIVED', sub: 'Your driver is at the pickup point.' },
+      'In Transit':      { title: 'ON THE WAY TO DROP-OFF', sub: 'Your goods are loaded and moving.' },
+      'At Dropoff':      { title: 'AT THE DROP-OFF',    sub: 'Your driver is unloading.' },
+      'Return Pending':  { title: 'PLEASE CHOOSE',      sub: 'Your driver is waiting for your answer.' },
+      'Returning':       { title: 'BRINGING ITEMS BACK', sub: 'Your driver is returning to the pickup point.' },
+      'Awaiting Payment': { title: 'DELIVERED',         sub: 'There is a small balance to pay.' },
       'Completed':       { title: 'DELIVERED',          sub: 'Thanks for moving with KP Logistics.', icon: 'fa-check-double' },
       'Cancelled':       { title: 'BOOKING CANCELLED',  sub: 'Contact support if unexpected.',       icon: 'fa-xmark' }
     };
@@ -206,7 +237,7 @@
     }
 
     // ---------- Leaflet + OSM + OSRM (no Google Maps) ----------
-    let leafletMap = null, driverMarker = null, pickupMarker = null, routeLine = null, fitted = false, leafletLoading = null;
+    let leafletMap = null, driverMarker = null, pickupMarker = null, routeLine = null, leafletLoading = null;
     const OSRM_BASE = 'https://router.project-osrm.org'; // public demo — swap for self-hosted OSRM in production
 
     function loadLeaflet() {
@@ -227,75 +258,127 @@
       return leafletLoading;
     }
 
+    const TO_PICKUP = ['En Route', 'Arrived', 'Returning'];
+    const TO_DROPOFF = ['In Transit', 'At Dropoff', 'Return Pending'];
+    let routeKey = '';
+
+    function hideMap() {
+      $('mapCard').classList.add('hidden');
+      $('etaRow').classList.add('hidden');
+    }
+
     async function updateMap(b) {
       const loc = b.driverLocation;
-      const live = ['En Route', 'Arrived'].includes(b.status) && loc && typeof loc.lat === 'number' && typeof loc.lng === 'number';
-      if (!live) return;
+      const moving = TO_PICKUP.includes(b.status) || TO_DROPOFF.includes(b.status);
+      if (!moving || !loc || typeof loc.lat !== 'number' || typeof loc.lng !== 'number') return hideMap();
 
-      try { await loadLeaflet(); } catch (e) { console.error('Leaflet failed to load', e); return; }
+      try { await loadLeaflet(); } catch (e) { console.error('Map failed to load', e); return hideMap(); }
+      if (current !== b) return; // a newer update arrived while the map was loading
+      $('mapCard').classList.remove('hidden');
 
       const pos = [loc.lat, loc.lng];
+      const toPickup = TO_PICKUP.includes(b.status);
+      const lat = toPickup ? b.pickupLat : b.dropoffLat;
+      const lng = toPickup ? b.pickupLng : b.dropoffLng;
+      const target = typeof lat === 'number' && typeof lng === 'number' ? [lat, lng] : null;
+      const place = toPickup ? 'pickup' : 'drop-off';
 
       if (!leafletMap) {
-        leafletMap = L.map('map', { zoomControl: false, attributionControl: false }).setView(pos, 14);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19
-        }).addTo(leafletMap);
+        leafletMap = L.map('map', { zoomControl: false }).setView(pos, 14);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(leafletMap);
+        driverMarker = L.circleMarker(pos, { radius: 10, fillColor: '#ea580c', fillOpacity: 1, color: '#ffffff', weight: 3 }).addTo(leafletMap);
+      }
+      driverMarker.setLatLng(pos);
+
+      // Redraw the destination and route when the driver switches from pickup to drop-off
+      const key = target ? place + target : place;
+      if (key !== routeKey) {
+        routeKey = key;
+        if (pickupMarker) { pickupMarker.remove(); pickupMarker = null; }
+        if (routeLine) { routeLine.remove(); routeLine = null; }
+        leafletMap.invalidateSize();
+        if (target) {
+          pickupMarker = L.circleMarker(target, { radius: 8, fillColor: '#ffffff', fillOpacity: 1, color: '#ea580c', weight: 3 }).addTo(leafletMap);
+          leafletMap.fitBounds([pos, target], { padding: [40, 40], maxZoom: 15 });
+          fetch(`${OSRM_BASE}/route/v1/driving/${loc.lng},${loc.lat};${lng},${lat}?overview=full&geometries=geojson`)
+            .then((r) => r.json())
+            .then((data) => {
+              if (routeKey !== key || !data.routes?.[0]) return;
+              routeLine = L.geoJSON(data.routes[0].geometry, { style: { color: '#ea580c', weight: 5, opacity: 0.9 } }).addTo(leafletMap);
+            })
+            .catch((e) => console.error('Route line failed', e));
+        } else {
+          leafletMap.setView(pos, 14);
+        }
+      } else if (!leafletMap.getBounds().contains(pos)) {
+        leafletMap.panTo(pos);
       }
 
-      // Driver marker — KP orange
-      if (!driverMarker) {
-        driverMarker = L.circleMarker(pos, {
-          radius: 10, fillColor: '#ea580c', fillOpacity: 1,
-          color: '#ffffff', weight: 3
-        }).addTo(leafletMap);
+      const seen = toDateSafe(loc.updatedAt);
+      const oldMinutes = seen ? Math.round((Date.now() - seen) / 60000) : 0;
+      const stale = oldMinutes >= 3 ? ` Last seen ${oldMinutes} min ago.` : '';
+      const stopped = ['Arrived', 'At Dropoff', 'Return Pending'].includes(b.status);
+      $('etaRow').classList.toggle('hidden', stopped || !target || !!stale);
+      if (stopped) {
+        $('distAway').textContent = `Your driver is at the ${place} point.`;
+      } else if (target) {
+        const km = haversineKm(loc.lat, loc.lng, lat, lng) * 1.3; // roads are longer than a straight line
+        const minutes = Math.max(1, Math.round(km * 2));
+        $('distAway').textContent = (km < 0.3 ? 'Your driver is almost there.' : `About ${km.toFixed(1)} km from ${place}.`) + stale;
+        $('etaText').textContent = `About ${minutes} min`;
+        $('etaMain').textContent = new Date(Date.now() + minutes * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        $('etaSub').textContent = `Estimated arrival at ${place}`;
       } else {
-        driverMarker.setLatLng(pos);
-      }
-
-      // Pickup marker + OSRM route line
-      if (typeof b.pickupLat === 'number' && typeof b.pickupLng === 'number') {
-        const pp = [b.pickupLat, b.pickupLng];
-        if (!pickupMarker) {
-          pickupMarker = L.circleMarker(pp, {
-            radius: 8, fillColor: '#ffffff', fillOpacity: 1,
-            color: '#ea580c', weight: 3
-          }).addTo(leafletMap);
-        }
-
-        // Route line (once)
-        if (!routeLine) {
-          const url = `${OSRM_BASE}/route/v1/driving/${loc.lng},${loc.lat};${b.pickupLng},${b.pickupLat}?overview=full&geometries=geojson`;
-          try {
-            const res = await fetch(url);
-            const data = await res.json();
-            if (data.routes && data.routes[0]) {
-              routeLine = L.geoJSON(data.routes[0].geometry, {
-                style: { color: '#ea580c', weight: 5, opacity: 0.9 }
-              }).addTo(leafletMap);
-            }
-          } catch (e) { console.error('OSRM route failed', e); }
-        }
-
-        if (!fitted) {
-          leafletMap.fitBounds([pos, pp], { padding: [40, 40] });
-          fitted = true;
-        }
-      } else if (!fitted) {
-        leafletMap.setView(pos, 14);
-        fitted = true;
-      }
-
-      // Distance + ETA
-      if (b.status === 'Arrived') {
-        $('distAway').textContent = 'Your driver has arrived at the pickup point.';
-      } else if (typeof b.pickupLat === 'number') {
-        const km = haversineKm(loc.lat, loc.lng, b.pickupLat, b.pickupLng);
-        $('distAway').textContent = km < 0.2 ? 'Your driver is almost there.' : `About ${km.toFixed(1)} km from pickup`;
-        $('etaText').textContent = `${Math.max(1, Math.round(km * 2))} MIN`;
-        $('etaMain').textContent = 'ETA ' + new Date(Date.now() + km * 2 * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        $('distAway').textContent = 'Your driver is on the way.' + stale;
       }
     }
+
+    // ---------- things the customer must answer or pay ----------
+    let sending = false;
+    function renderAction(b) {
+      const asking = b.status === 'Return Pending' && b.returnRequest;
+      const owing = b.status === 'Awaiting Payment' && b.extras && !b.extras.paid;
+      $('actionCard').classList.toggle('hidden', !asking && !owing);
+      $('returnButtons').classList.toggle('hidden', !asking);
+      $('btnPayExtras').classList.toggle('hidden', !owing);
+      if (asking) {
+        $('actionTitle').textContent = `Bring items back for R${b.returnRequest.fareRand}?`;
+        $('actionText').textContent = `Your driver says: "${b.returnRequest.note || 'Items must go back.'}" Waiting time is still being counted.`;
+      } else if (owing) {
+        const parts = [];
+        if (b.extras.waitingRand) parts.push(`waiting time R${b.extras.waitingRand}`);
+        if (b.extras.returnRand) parts.push(`return trip R${b.extras.returnRand}`);
+        $('actionTitle').textContent = `R${b.extras.totalRand} to pay`;
+        $('actionText').textContent = `For ${parts.join(' and ')}. Pay by card here, or give your driver cash.`;
+        $('btnPayExtras').textContent = `Pay R${b.extras.totalRand} by card`;
+      }
+    }
+    async function sendAction(path, body) {
+      if (sending) return null;
+      sending = true;
+      const buttons = ['btnApprove', 'btnDecline', 'btnPayExtras'].map($);
+      buttons.forEach((x) => { x.disabled = true; });
+      $('actionError').textContent = '';
+      try {
+        const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref, ...body }) });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error || 'That did not work. Please try again.');
+        return data;
+      } catch (e) {
+        $('actionError').textContent = e.message;
+        return null;
+      } finally {
+        sending = false;
+        buttons.forEach((x) => { x.disabled = false; });
+        loadBooking();
+      }
+    }
+    $('btnApprove').addEventListener('click', () => sendAction('/api/booking/return-decision', { decision: 'approve' }));
+    $('btnDecline').addEventListener('click', () => sendAction('/api/booking/return-decision', { decision: 'decline' }));
+    $('btnPayExtras').addEventListener('click', async () => {
+      const data = await sendAction('/api/extras/checkout', {});
+      if (data?.redirectUrl) location.href = data.redirectUrl;
+    });
 
     // ---------- render ----------
     function render(b) {
@@ -304,31 +387,35 @@
       const cfg = STATUS_CONFIG[status] || { title: status, sub: '', icon: 'fa-circle-info' };
 
       $('headline').textContent = cfg.title;
+      $('statusSub').textContent = cfg.sub;
+      renderAction(b);
       $('departBadge').textContent = b.enrouteAt ? `Departed ${fmt(b.enrouteAt).split(', ')[1] || ''}` : '';
 
       // Stepper
       activateStep('step-confirmed', true);
       $('confirmedAt').textContent = fmt(b.createdAt);
 
-      const reached = (list) => list.includes(status);
-      activateStep('step-assigned', reached(['Assigned', 'En Route', 'Arrived', 'Completed']));
-      if (b.driverName) $('driverName').textContent = b.driverName;
-
-      activateStep('step-enroute', reached(['En Route', 'Arrived', 'Completed']));
-      if (b.enrouteAt) $('enrouteAt').textContent = fmt(b.enrouteAt);
-
-      activateStep('step-arrived', reached(['Arrived', 'Completed']));
-      if (b.arrivedAt) $('arrivedAt').textContent = fmt(b.arrivedAt);
-
-      activateStep('step-completed', status === 'Completed');
-      if (b.completedAt) $('completedAt').textContent = fmt(b.completedAt);
+      const ORDER = ['Assigned', 'En Route', 'Arrived', 'In Transit', 'At Dropoff', 'Completed'];
+      const AS = { 'Return Pending': 'At Dropoff', 'Returning': 'At Dropoff', 'Awaiting Payment': 'At Dropoff' };
+      const stage = ORDER.indexOf(AS[status] || status);
+      const reached = (name) => stage >= ORDER.indexOf(name);
+      const stamp = (id, name, at, when) => {
+        activateStep(id, reached(name));
+        $(at).textContent = when ? fmt(when) : '—';
+      };
+      activateStep('step-assigned', reached('Assigned'));
+      $('driverName').textContent = b.driverName || (reached('Assigned') ? 'Driver confirmed' : 'Waiting…');
+      stamp('step-enroute', 'En Route', 'enrouteAt', b.enrouteAt);
+      stamp('step-arrived', 'Arrived', 'arrivedAt', b.arrivedAt);
+      stamp('step-transit', 'In Transit', 'transitAt', b.departedPickupAt);
+      stamp('step-dropoff', 'At Dropoff', 'dropoffAt', b.arrivedDropoffAt);
+      stamp('step-completed', 'Completed', 'completedAt', b.completedAt);
 
       $('completedCard').classList.toggle('hidden', status !== 'Completed');
 
       // Driver strip
       const strip = $('driverStrip');
-      const driverReached = reached(['Assigned', 'En Route', 'Arrived', 'Completed']);
-      if (b.driverName && driverReached) {
+      if (b.driverName && reached('Assigned')) {
         strip.classList.remove('hidden');
         $('driverNameCard').textContent = b.driverName;
         $('driverInitials').textContent = b.driverName.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
@@ -359,9 +446,7 @@
       $('summaryPrice').textContent = b.estimatedFare || '—';
 
       // Map
-      if (status === 'En Route' || status === 'Arrived') {
-        updateMap(b);
-      }
+      updateMap(b);
     }
 
     let trackTimer = null;
