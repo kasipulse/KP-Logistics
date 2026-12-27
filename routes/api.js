@@ -667,12 +667,12 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     await requireAdmin(req);
     const [b, d, t] = await Promise.all([
       bookings.orderBy('createdAt', 'desc').limit(200).get(),
-      drivers.orderBy('createdAt', 'desc').limit(500).get(),
+      drivers.limit(500).get(), // no orderBy: that would leave out drivers without a join date
       tickets.orderBy('createdAt', 'desc').limit(200).get(),
     ]);
     res.json({
       bookings: b.docs.map((s) => ({ id: s.id, ...toPlain(s.data()) })),
-      drivers: d.docs.map((s) => adminDriverView(s.id, s.data())),
+      drivers: d.docs.sort((x, y) => millis(y.data().createdAt) - millis(x.data().createdAt)).map((s) => adminDriverView(s.id, s.data())),
       tickets: t.docs.map((s) => ({ id: s.id, ...toPlain(s.data()) })),
     });
   }));
