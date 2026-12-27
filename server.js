@@ -497,34 +497,18 @@ app.use(express.json({ limit: '100kb' }));
 // ─────────────────────────────────────────────────────────────
 // 2. Serve static frontend assets (with security filter)
 // ─────────────────────────────────────────────────────────────
-const BLOCKED_FILES = new Set([
-  '/server.js',
-  '/package.json',
-  '/package-lock.json',
-  '/firebase-service-account.json',
-  '/render.yaml',
-  '/.env',
-]);
+// Only files on this list are public. Everything else in this folder (server code, keys) is never served.
+const PUBLIC_FILE = /^\/(?:[a-z0-9-]+\.(?:html|png|jpg|jpeg|webp|svg|ico|css)|app\.js|driver-session\.js|manifest\.json|robots\.txt|llms\.txt|sitemap\.xml|BingSiteAuth\.xml)$/;
+const PUBLIC_DIR = express.static(__dirname, { dotfiles: 'ignore', index: false });
 
 app.use((req, res, next) => {
-  let p;
-  try {
-    p = decodeURIComponent(req.path).toLowerCase();
-  } catch (e) {
-    return res.status(400).send('Bad request');
-  }
-  if (
-    BLOCKED_FILES.has(p) ||
-    p.startsWith('/node_modules') ||
-    p.startsWith('/.git') ||
-    p.includes('/.') && !p.startsWith('/.well-known')
-  ) {
+  if (PUBLIC_FILE.test(req.path)) return PUBLIC_DIR(req, res, next);
+  // Anything else that looks like a file gets "not found" instead of the home page.
+  if (req.path !== '/' && !/^\/(api|__)\//.test(req.path) && /\.[^/]*$|^\/\/|%|\\/.test(req.path)) {
     return res.status(404).send('Not found');
   }
   next();
 });
-
-app.use(express.static(__dirname, { dotfiles: 'ignore' }));
 
 // 3. Health Check
 app.get('/health', (req, res) => {
