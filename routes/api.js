@@ -402,6 +402,18 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     return 'KP_PAY_' + Array.from(crypto.randomBytes(14), (n) => letters[n % 32]).join('');
   }
 
+  // Used when the browser cannot work out the distance itself.
+  const distanceLimit = createLimiter(30, 3600 * 1000);
+  app.post('/api/distance', route(async (req, res) => {
+    const ip = clientIp(req);
+    if (distanceLimit.blocked(ip)) throw fail(429, 'Too many price checks. Please try again later.');
+    const pickup = text(req.body?.pickup, 250);
+    const dropoff = text(req.body?.dropoff, 250);
+    if (!pickup || !dropoff) throw fail(400, 'Please enter both addresses.');
+    distanceLimit.hit(ip);
+    res.json({ distanceKm: (await getRoute(pickup, dropoff)).distanceKm });
+  }));
+
   app.get('/api/fare-config', route(async (req, res) => { res.json(fareConfig()); }));
 
   app.post('/api/bookings', route(async (req, res) => {

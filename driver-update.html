@@ -407,7 +407,7 @@
       const helpers = helperTotal(b);
 
       if (b.driverName) { $('assignedDriverName').textContent = b.driverName; $('assignedPlate').textContent = b.vehiclePlate || 'No Plate'; }
-      else { $('assignedDriverName').textContent = 'Driver not recorded on this booking'; $('assignedPlate').textContent = '—'; }
+      else { $('assignedDriverName').textContent = (status === 'Paid' ? 'No driver yet' : 'Driver not recorded on this booking'); $('assignedPlate').textContent = '—'; }
 
       $('vehicleType').textContent = (b.vehicleType || '—').toString().toUpperCase();
       $('pickupText').textContent = b.pickup || '—';
@@ -439,7 +439,7 @@
         btn.classList.remove('hidden');
         btn.className = 'w-full text-white font-black py-4 rounded-2xl text-sm uppercase tracking-wider shadow-lg transition flex items-center justify-center space-x-2 disabled:opacity-40 ' + p.cls;
         $('btnPrimaryIcon').className = 'fa-solid ' + p.icon;
-        $('btnPrimaryLabel').textContent = p.label;
+        $('btnPrimaryLabel').textContent = p.action === 'accept' && !isLoggedIn() ? 'Log in to accept' : p.label;
         btn.disabled = busy;
         btn.dataset.action = p.action;
       } else {
@@ -536,7 +536,7 @@
       loadTrip();
     }
     if (ref) {
-      if (token) startTrip();
+      if (token) { startTrip(); onDriver(() => { if (current.status) render(current); }); }
       else onDriver((user) => { if (user) startTrip(); else { stopTrip(); $('linkProblem').classList.remove('hidden'); } });
     }
 
@@ -552,6 +552,12 @@
 
     async function doAction(action, extra = {}) {
       if (busy) return;
+      if (action === 'accept' && !isLoggedIn()) {
+        // Come back to this trip after logging in
+        try { sessionStorage.setItem('kp_after_login', location.href); } catch (e) {}
+        location.href = 'driver-portal.html';
+        return;
+      }
       const c = CONFIRM[action] ? CONFIRM[action](current) : null;
       if (c && !window.confirm(c)) return;
       busy = true;
