@@ -1,6 +1,5 @@
 // Import Firebase SDKs
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getFirestore, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
 const firebaseConfig = {
@@ -13,7 +12,6 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
 const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 
@@ -25,7 +23,6 @@ window.addEventListener("unhandledrejection", (event) => {
 let currentUser = null;
 let bookingDataToResume = null;
 let calculatedDistanceKm = 15;
-let pickupLat = null, pickupLng = null;
 
 const loginModal = document.getElementById('loginModal');
 const userSessionBanner = document.getElementById('userSessionBanner');
@@ -107,8 +104,12 @@ onAuthStateChanged(auth, (user) => {
 });
 
 // --- PRICING & ROUTE ---
-const CURRENT_FUEL_PRICES = { petrol: 30.28, diesel: 33.29 };
-const WEIGHT_PREMIUMS = { base: 0, medium: 150, heavy: 350, bulk: 600 };
+// Prices come from the server, so the estimate and the charge always use the same numbers.
+let fareConfig = null;
+fetch('/api/fare-config').then((r) => (r.ok ? r.json() : null)).then((config) => {
+    fareConfig = config;
+    updateEstimateDisplay();
+}).catch((e) => console.error("Could not load prices:", e));
 
 function getSelectedVehicle() {
     const selected = document.querySelector('input[name="vehicleType"]:checked');
@@ -142,23 +143,12 @@ function calculateFinalFare() {
     const weightCategory = getSelectedWeight();
     const assistantCount = parseInt(document.getElementById('assistantCount')?.value) || 0;
 
-    const basePrices = { bakkie: 350, closedbakkie: 400, panelvan: 520, medtruck: 890, "8ton": 2200, "8tonside": 2500, flatbed: 3000, towtruck: 1800 };
-    const baseFee = basePrices[vehicleType] || 350;
+    if (!fareConfig) return null;
+    const { basePrices, weightPremiums, fuelPerKm, helperFee, commissionRate } = fareConfig;
 
-    const consumptionRates = {
-        petrol: { bakkie: 0.11, closedbakkie: 0.12, panelvan: 0.13, medtruck: 0.21, "8ton": 0.35, "8tonside": 0.38, flatbed: 0.42, towtruck: 0.30 },
-        diesel: { bakkie: 0.08, closedbakkie: 0.09, panelvan: 0.10, medtruck: 0.16, "8ton": 0.35, "8tonside": 0.38, flatbed: 0.42, towtruck: 0.30 }
-    };
-    const fuelType = ['8ton', '8tonside', 'flatbed', 'towtruck'].includes(vehicleType) ? 'diesel' : 'petrol';
-    const estimatedFuelCost = calculatedDistanceKm * (consumptionRates[fuelType][vehicleType] || 0.11) * CURRENT_FUEL_PRICES[fuelType];
-
-    const weightFee = WEIGHT_PREMIUMS[weightCategory] || 0;
-    const loaderFee = assistantCount * 200;
-
-    const subtotal = baseFee + estimatedFuelCost + weightFee + loaderFee;
-    const commission = subtotal * 0.12;
-
-    return Math.round(subtotal + commission);
+    // Fuel covers the drive there and back.
+    const transport = basePrices[vehicleType] + fuelPerKm[vehicleType] * calculatedDistanceKm * 2;
+    return Math.round(transport * (1 + commissionRate)) + weightPremiums[weightCategory] + assistantCount * helperFee;
 }
 
 function updateEstimateDisplay() {
@@ -167,13 +157,15 @@ function updateEstimateDisplay() {
     const pickupInput = document.getElementById('pickup').value;
     const dropoffInput = document.getElementById('dropoff').value;
     if (!priceEstimateEl || !priceContainer) return;
-    if (!pickupInput || !dropoffInput) {
+    if (!pickupInput || !dropoffInput || !fareConfig) {
         priceContainer.classList.add('hidden');
         return;
     }
     priceContainer.classList.remove('hidden');
     priceEstimateEl.innerText = `R ${calculateFinalFare()}.00`;
 }
+
+window.updateEstimateDisplay = updateEstimateDisplay; // the helper +/- buttons in index.html use this
 
 // --- DOM READY ---
 document.addEventListener('DOMContentLoaded', () => {
@@ -196,8 +188,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (pickupInput) {
             const autocomplete = new google.maps.places.Autocomplete(pickupInput, options);
             autocomplete.addListener('place_changed', () => {
-                const place = autocomplete.getPlace();
-                if (place.geometry) { pickupLat = place.geometry.location.lat(); pickupLng = place.geometry.location.lng(); }
                 window.calculateRouteDistance();
             });
         }
@@ -244,41 +234,41 @@ if (bookingForm) {
 // --- BOOKING PROCESS ---
 async function processBooking(data) {
     const submitBtn = bookingForm.querySelector('button[type="submit"]');
+    const originalLabel = submitBtn ? submitBtn.innerHTML : '';
+    const resetBtn = () => { if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalLabel; } };
     if (submitBtn) { submitBtn.disabled = true; submitBtn.innerText = "Connecting..."; }
 
-    const finalCalculatedFare = calculateFinalFare();
-    const paymentReference = 'KP_PAY_' + Math.floor((Math.random() * 1000000) + 1);
-
     try {
-        const response = await fetch('/api/payments/yoco-initiate', {
+        const shownFare = calculateFinalFare();
+        const response = await fetch('/api/bookings', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ amountInCents: finalCalculatedFare * 100, bookingRef: paymentReference })
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: 'Bearer ' + await currentUser.getIdToken()
+            },
+            body: JSON.stringify(data)
         });
+        const booking = await response.json().catch(() => ({}));
 
-        const resData = await response.json();
-
-        if (resData.redirectUrl) {
-            await setDoc(doc(db, "bookings", paymentReference), {
-                ...data,
-                clientEmail: currentUser.email,
-                clientName: currentUser.displayName || "Client",
-                clientUid: currentUser.uid,
-                clientRating: 5.0,
-                estimatedDistanceKm: `${calculatedDistanceKm.toFixed(1)} km`,
-                estimatedFare: `R ${finalCalculatedFare}.00`,
-                paymentReference: paymentReference,
-                status: "Pending Payment",
-                pickupLat: pickupLat, pickupLng: pickupLng,
-                createdAt: new Date()
-            });
-            window.location.href = resData.redirectUrl;
-        } else {
-            alert("Could not load Yoco gateway.");
-            if (submitBtn) { submitBtn.disabled = false; submitBtn.innerText = "Dispatch Driver"; }
+        if (!response.ok || !booking.redirectUrl) {
+            alert(booking.error || "Could not start your booking. Please try again.");
+            resetBtn();
+            return;
         }
+
+        // The server sets the final price. Ask first if it differs from the estimate on screen.
+        if (booking.fareRand !== shownFare) {
+            const priceEl = document.getElementById('priceEstimate');
+            if (priceEl) priceEl.innerText = `R ${booking.fareRand}.00`;
+            if (!confirm(`Your confirmed price is R ${booking.fareRand}.00. Continue to payment?`)) {
+                resetBtn();
+                return;
+            }
+        }
+        window.location.href = booking.redirectUrl;
     } catch (error) {
-        alert("Error connecting to payment gateway.");
-        if (submitBtn) { submitBtn.disabled = false; submitBtn.innerText = "Dispatch Driver"; }
+        console.error("Booking error:", error);
+        alert("Could not connect. Please check your internet and try again.");
+        resetBtn();
     }
 }

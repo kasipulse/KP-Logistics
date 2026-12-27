@@ -155,21 +155,6 @@
   </div>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, doc, onSnapshot, getDoc, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-
-    const firebaseConfig = {
-      apiKey: "AIzaSyABtMzUk8hZ0fJgPG3Osz2lQ64RkmBS3kw",
-      authDomain: "kp-logistics-1a015.firebaseapp.com",
-      projectId: "kp-logistics-1a015",
-      storageBucket: "kp-logistics-1a015.firebasestorage.app",
-      messagingSenderId: "334125590321",
-      appId: "1:334125590321:web:2adf74f76c7a68c6ddb210"
-    };
-
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
-
     const $ = (id) => document.getElementById(id);
     const params = new URLSearchParams(location.search);
     const ref = params.get('ref');
@@ -183,6 +168,7 @@
 
     const STATUS_CONFIG = {
       'Pending Payment': { title: 'AWAITING PAYMENT',   sub: 'Yoco is confirming your payment…',     icon: 'fa-hourglass-half' },
+      'Payment Review':  { title: 'CHECKING PAYMENT',   sub: 'We are checking your payment and will contact you.', icon: 'fa-hourglass-half' },
       'Paid':            { title: 'PAYMENT RECEIVED',   sub: 'Matching you with a driver…',          icon: 'fa-credit-card' },
       'Assigned':        { title: 'DRIVER ASSIGNED',    sub: 'Your driver is getting ready.',        icon: 'fa-user-check' },
       'En Route':        { title: 'ON OUR WAY!',        sub: 'Your driver is on the way to pickup.', icon: 'fa-truck-fast' },
@@ -378,34 +364,31 @@
       }
     }
 
-    function listen(docRef) {
-      onSnapshot(docRef, (snap) => {
-        $('connBanner').classList.add('hidden');
-        if (snap.exists()) render(snap.data());
-      }, (err) => {
-        console.error('Live listener error:', err);
-        $('connBanner').classList.remove('hidden');
-      });
-    }
-
-    async function startListener() {
-      if (!ref) return;
+    let trackTimer = null;
+    async function loadBooking() {
       try {
-        const docRef = doc(db, 'bookings', ref);
-        const direct = await getDoc(docRef);
-        if (direct.exists()) { listen(docRef); return; }
-
-        const q = query(collection(db, 'bookings'), where('paymentReference', '==', ref));
-        const results = await getDocs(q);
-        if (!results.empty) {
-          listen(doc(db, 'bookings', results.docs[0].id));
-        } else {
+        const r = await fetch('/api/track/' + encodeURIComponent(ref), { cache: 'no-store' });
+        if (r.status === 404) {
+          clearInterval(trackTimer);
           $('headline').textContent = 'BOOKING NOT FOUND';
+          return;
         }
+        if (!r.ok) throw new Error('Status ' + r.status);
+        const { booking } = await r.json();
+        $('connBanner').classList.add('hidden');
+        render(booking);
+        if (['Completed', 'Cancelled'].includes(booking.status)) clearInterval(trackTimer);
       } catch (e) {
         console.error('Could not load booking:', e);
         $('connBanner').classList.remove('hidden');
       }
+    }
+
+    function startListener() {
+      if (!ref) return;
+      trackTimer = setInterval(() => { if (!document.hidden) loadBooking(); }, 5000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) loadBooking(); });
+      loadBooking();
     }
 
     startListener();

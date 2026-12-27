@@ -45,25 +45,21 @@
 
     <main class="max-w-xl mx-auto my-12 px-6">
         
-        <!-- Step 1: Lookup Box -->
+        <!-- Step 1: Shown until the driver is logged in -->
         <div id="lookupCard" class="bg-white p-8 rounded-3xl shadow-xl border border-slate-200 space-y-4 relative overflow-hidden">
             <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-600 to-sky-400"></div>
             <div>
                 <span class="text-[10px] font-bold uppercase tracking-widest text-blue-600">Secure Access</span>
                 <h2 class="text-2xl font-black text-slate-900 mt-1 tracking-tight">Complete Your Profile</h2>
-                <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">Enter your registered mobile number to unlock banking and vehicle verification uploads.</p>
+                <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">Log in to the driver portal first, then come back to this page to add your banking details and documents.</p>
             </div>
             
-            <div class="space-y-3">
-                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-600">Registered Phone Number</label>
-                <input type="tel" id="lookupPhone" maxlength="10" placeholder="0821234567" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-600 focus:bg-white outline-none text-xs text-slate-900 transition">
-                <button id="lookupBtn" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 px-4 rounded-xl transition shadow-lg text-xs uppercase tracking-wider">
-                    Find My Profile
-                </button>
-            </div>
+            <a href="driver-portal.html" class="block text-center w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 px-4 rounded-xl transition shadow-lg text-xs uppercase tracking-wider">
+                Log In to Continue
+            </a>
         </div>
 
-        <!-- Step 2: Hidden Completion Form (Revealed after phone match) -->
+        <!-- Step 2: Hidden Completion Form (shown after login) -->
         <div id="completionCard" class="bg-white p-8 rounded-3xl shadow-xl border border-slate-200 relative overflow-hidden hidden space-y-6">
             <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-600 to-sky-400"></div>
             
@@ -160,8 +156,7 @@
 
     <!-- Script to query Firebase and update driver document -->
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, collection, getDocs, query, where, doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { onDriver, apiGet, apiPost, uploadFile, shrinkPhoto } from "./driver-session.js";
 
         let deferredPrompt;
         const installBtn = document.getElementById('installAppBtn');
@@ -182,98 +177,64 @@
             installBtn.classList.remove('flex');
         });
 
-        const firebaseConfig = {
-            apiKey: "AIzaSyABtMzUk8hZ0fJgPG3Osz2lQ64RkmBS3kw",
-            authDomain: "kp-logistics-1a015.firebaseapp.com",
-            projectId: "kp-logistics-1a015",
-            storageBucket: "kp-logistics-1a015.firebasestorage.app",
-            messagingSenderId: "334125590321",
-            appId: "1:334125590321:web:2adf74f76c7a68c6ddb210",
-            measurementId: "G-DD5MCVTC81"
-        };
-
-        const app = initializeApp(firebaseConfig);
-        const db = getFirestore(app);
-
-        let activeDocId = null;
-
-        document.getElementById('lookupBtn').addEventListener('click', async () => {
-            const phone = document.getElementById('lookupPhone').value.trim();
-            if (!phone) {
-                alert("Please enter your registered phone number.");
-                return;
-            }
-
+        onDriver(async (user) => {
+            if (!user) return;
             try {
-                const q = query(collection(db, "drivers"), where("phone", "==", phone));
-                const snapshot = await getDocs(q);
-
-                if (snapshot.empty) {
-                    alert("No registered driver profile found with this phone number. Please complete initial registration on the Onboarding page.");
-                    return;
-                }
-
-                snapshot.forEach((documentSnap) => {
-                    activeDocId = documentSnap.id;
-                    const data = documentSnap.data();
-                    document.getElementById('driverWelcomeTag').innerText = `Welcome back, ${data.name}! (${data.vehicleModel})`;
-                });
-
+                const { driver } = await apiGet('/api/driver/me');
+                document.getElementById('driverWelcomeTag').innerText = `Welcome back, ${driver.name}! (${driver.vehicleModel || 'Vehicle'})`;
                 document.getElementById('lookupCard').classList.add('hidden');
                 document.getElementById('completionCard').classList.remove('hidden');
-
             } catch (err) {
-                console.error("Error looking up driver profile:", err);
-                alert("Error searching database. Please try again.");
+                console.error("Could not load profile:", err);
+                alert(err.message);
             }
         });
 
         document.getElementById('completionForm').addEventListener('submit', async (e) => {
             e.preventDefault();
-            if (!activeDocId) {
-                alert("Session error. Please look up your phone number again.");
+            const value = (id) => document.getElementById(id).value.trim();
+            const files = (id) => [...document.getElementById(id).files];
+            const btn = e.target.querySelector('button[type="submit"]');
+            const oldLabel = btn.innerHTML;
+
+            const uploads = [
+                ['id', files('idDoc')[0]],
+                ['license', files('licenseDoc')[0]],
+                ['disc', files('discDoc')[0]],
+                ['pdp', files('pdpDoc')[0]],
+                ...files('vehiclePhotos').map((f) => ['vehicle360', f])
+            ].filter(([, file]) => file);
+
+            if (uploads.some(([kind, file]) => kind !== 'vehicle360' && file.size > 10 * 1024 * 1024)) {
+                alert("One of your documents is larger than 10MB. Please choose a smaller file.");
                 return;
             }
 
-            const bankName = document.getElementById('bankName').value;
-            const accountHolder = document.getElementById('accountHolder').value;
-            const accountNumber = document.getElementById('accountNumber').value;
-            const branchCode = document.getElementById('branchCode').value;
-            const accountType = document.getElementById('accountType').value;
-
-            const idFile = document.getElementById('idDoc').files[0]?.name || "Not Uploaded";
-            const licenseFile = document.getElementById('licenseDoc').files[0]?.name || "Not Uploaded";
-            const discFile = document.getElementById('discDoc').files[0]?.name || "Not Uploaded";
-            const photoCount = document.getElementById('vehiclePhotos').files.length;
-            const vehiclePhotosSummary = photoCount > 0 ? `${photoCount} Photo(s) Uploaded` : "Not Uploaded";
-            const pdpFile = document.getElementById('pdpDoc').files[0]?.name || "None Provided";
-
+            btn.disabled = true;
             try {
-                const driverRef = doc(db, "drivers", activeDocId);
-                await updateDoc(driverRef, {
+                let n = 0;
+                for (const [kind, file] of uploads) {
+                    n += 1;
+                    btn.innerText = `Uploading ${n} of ${uploads.length}...`;
+                    await uploadFile(kind, kind === 'vehicle360' ? await shrinkPhoto(file, 1600) : file);
+                }
+                btn.innerText = "Saving...";
+                await apiPost('/api/driver/profile', {
                     bankingDetails: {
-                        bankName: bankName,
-                        accountHolder: accountHolder,
-                        accountNumber: accountNumber,
-                        branchCode: branchCode,
-                        accountType: accountType
-                    },
-                    documents: {
-                        idDocument: idFile,
-                        driversLicense: licenseFile,
-                        vehicleDisc: discFile,
-                        vehiclePhotos: vehiclePhotosSummary,
-                        pdpPermit: pdpFile
-                    },
-                    status: "Profile Completed - Pending Review"
+                        bankName: value('bankName'),
+                        accountHolder: value('accountHolder'),
+                        accountNumber: value('accountNumber'),
+                        branchCode: value('branchCode'),
+                        accountType: value('accountType')
+                    }
                 });
-
                 alert("Profile successfully completed! Your banking details and documents have been submitted to KP Logistics.");
                 window.location.href = "driver-portal.html";
-
             } catch (error) {
                 console.error("Error updating profile: ", error);
-                alert("Failed to update profile. Please try again.");
+                alert(error.message || "Failed to update profile. Please try again.");
+                btn.disabled = false;
+                btn.innerHTML = oldLabel;
             }
         });
     </script>
