@@ -1,0 +1,505 @@
+const crypto = require('crypto');
+const express = require('express');
+const { BASE_PRICES, WEIGHT_PREMIUMS, ZONES, MAX_HELPERS, has, calcBookingFare, fareConfig } = require('../lib/fare');
+const { hashSecret, verifySecret, clientIp, createLimiter } = require('../lib/security');
+const { trackView, tripView, driverView, adminDriverView, toPlain } = require('../lib/views');
+
+const MIN_FARE_RAND = 100;
+const MAX_FARE_RAND = 20000;
+const SHORT_LOCK_AFTER = 5;       // wrong PINs in a row before a 15 minute lock
+const RESET_AFTER = 10;           // wrong PINs in a row before an SMS code is needed
+const LOCK_MS = 15 * 60 * 1000;
+const CODE_TTL_MS = 10 * 60 * 1000;
+const CODE_MAX_TRIES = 5;
+const CODES_PER_HOUR = 3;
+const ACTIVE_TRIP = ['Assigned', 'En Route', 'Arrived', 'In Transit', 'At Dropoff', 'Return Pending', 'Returning', 'Awaiting Payment'];
+const WEAK_PINS = new Set(['1234', '4321', '0123', '1212', '2580']);
+
+// kind -> where the file goes. Photos get a shareable link; documents stay private.
+const PHOTO_KINDS = { profile: 'photoUrl', vehicle: 'vehiclePhotoUrl' };
+const DOCUMENT_KINDS = ['id', 'license', 'bank', 'disc', 'pdp', 'vehicle360'];
+
+module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, sendSms, normalisePhone, storageBucket }) {
+  const { FieldValue, Timestamp } = admin.firestore;
+  const drivers = db.collection('drivers');
+  const secrets = db.collection('driverSecrets');
+  const bookings = db.collection('bookings');
+
+  const fail = (status, message, code) => Object.assign(new Error(message), { status, code });
+  const route = (handler) => async (req, res) => {
+    try {
+      res.set('cache-control', 'no-store');
+      await handler(req, res);
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message, code: err.code });
+      console.error(`[API] ${req.method} ${req.path}:`, err);
+      return res.status(500).json({ error: 'Something went wrong. Please try again.' });
+    }
+  };
+  const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+
+  // ── Who is calling? ────────────────────────────────────────
+  async function decodeUser(req) {
+    const m = /^Bearer (.+)$/.exec(String(req.headers.authorization || ''));
+    if (!m) throw fail(401, 'Please log in.');
+    try {
+      return await admin.auth().verifyIdToken(m[1]);
+    } catch (e) {
+      throw fail(401, 'Your session has expired. Please log in again.');
+    }
+  }
+  async function requireDriver(req) {
+    const u = await decodeUser(req);
+    if (u.role !== 'driver' || !u.driverId) throw fail(403, 'This is not a driver account.');
+    return u.driverId;
+  }
+  async function requireCustomer(req) {
+    const u = await decodeUser(req);
+    if (!u.email || !u.email_verified) throw fail(403, 'Please log in with Google to book.');
+    return u;
+  }
+  async function requireAdmin(req) {
+    const u = await decodeUser(req);
+    const allowed = String(process.env.ADMIN_EMAILS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+    const viaGoogle = u.firebase?.sign_in_provider === 'google.com';
+    if (!viaGoogle || !u.email_verified || !allowed.includes(String(u.email || '').toLowerCase())) {
+      throw fail(403, 'This Google account does not have admin access.');
+    }
+    return u;
+  }
+
+  // ── Driver sign-up, login and PIN reset ────────────────────
+  const registerLimit = createLimiter(10, 3600 * 1000);
+  const loginLimit = createLimiter(50, 15 * 60 * 1000);
+  const codeLimit = createLimiter(10, 3600 * 1000);
+
+  const driverUid = (driverId) => `driver_${driverId}`;
+  const driverToken = (driverId) => admin.auth().createCustomToken(driverUid(driverId), { role: 'driver', driverId });
+  const cleanPhone = (raw) => {
+    const phone = normalisePhone(raw);
+    return /^27\d{9}$/.test(phone) ? phone : null;
+  };
+  function checkNewPin(pin) {
+    if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) throw fail(400, 'Your PIN must be 4 digits.');
+    if (WEAK_PINS.has(pin) || /^(\d)\1{3}$/.test(pin)) throw fail(400, 'That PIN is too easy to guess. Please choose another.');
+  }
+  function validSaId(id) {
+    if (!/^\d{13}$/.test(id)) return false;
+    let sum = 0;
+    for (let i = 0; i < 13; i++) {
+      let n = Number(id[12 - i]);
+      if (i % 2) { n *= 2; if (n > 9) n -= 9; }
+      sum += n;
+    }
+    return sum % 10 === 0;
+  }
+
+  app.post('/api/driver/register', route(async (req, res) => {
+    const ip = clientIp(req);
+    if (registerLimit.blocked(ip)) throw fail(429, 'Too many registrations from this connection. Please try again later.');
+    registerLimit.hit(ip);
+
+    const b = req.body || {};
+    const driverId = cleanPhone(b.phone);
+    const saId = text(b.saId, 13);
+    const profile = {
+      name: text(b.name, 80), email: text(b.email, 120), vehicleModel: text(b.vehicleModel, 80),
+      vehiclePlate: text(b.vehiclePlate, 15).toUpperCase(),
+    };
+    if (!driverId) throw fail(400, 'Please enter a valid South African mobile number.');
+    if (!validSaId(saId)) throw fail(400, 'Please enter a valid South African ID number.');
+    if (Object.values(profile).some((v) => !v)) throw fail(400, 'Please fill in all the required fields.');
+    if (!/^\S+@\S+\.\S+$/.test(profile.email)) throw fail(400, 'Please enter a valid email address.');
+    if (!has(BASE_PRICES, b.vehicleType)) throw fail(400, 'Please choose a vehicle type.');
+    if (!ZONES.includes(b.zone)) throw fail(400, 'Please choose an operating zone.');
+    checkNewPin(b.pin);
+    const pinHash = await hashSecret(b.pin);
+
+    await db.runTransaction(async (tx) => {
+      const existing = await tx.get(drivers.doc(driverId));
+      const sameId = await tx.get(drivers.where('saId', '==', saId).limit(1));
+      if (existing.exists) throw fail(409, 'This phone number is already registered. Please log in to the portal.');
+      if (!sameId.empty) throw fail(409, 'This South African ID is already linked to another account.');
+      tx.set(drivers.doc(driverId), {
+        ...profile,
+        phone: '0' + driverId.slice(2),
+        saId,
+        vehicleType: b.vehicleType,
+        fuelType: b.fuelType === 'diesel' ? 'diesel' : 'petrol',
+        zone: b.zone,
+        voucherCode: text(b.voucherCode, 40) || 'None Provided',
+        photoUrl: null,
+        vehiclePhotoUrl: null,
+        status: 'offline',
+        walletBalance: 0,
+        rating: 5.0,
+        totalTrips: 0,
+        createdAt: Timestamp.now(),
+      });
+      tx.set(secrets.doc(driverId), { pinHash, failedCount: 0, createdAt: Timestamp.now() });
+    });
+    res.json({ customToken: await driverToken(driverId) });
+  }));
+
+  app.post('/api/driver/login', route(async (req, res) => {
+    const ip = clientIp(req);
+    if (loginLimit.blocked(ip)) throw fail(429, 'Too many login attempts. Please wait 15 minutes.');
+    const driverId = cleanPhone(req.body?.phone);
+    const pin = String(req.body?.pin || '');
+    const wrong = () => { loginLimit.hit(ip); return fail(401, 'Invalid phone number or PIN.'); };
+    if (!driverId || !/^\d{4}$/.test(pin)) throw wrong();
+
+    const secretRef = secrets.doc(driverId);
+    // Count the attempt first, so many guesses sent at once cannot slip past the lock.
+    const attempt = await db.runTransaction(async (tx) => {
+      const driverSnap = await tx.get(drivers.doc(driverId));
+      const secretSnap = await tx.get(secretRef);
+      if (!driverSnap.exists) return { missing: true };
+      const s = secretSnap.exists ? secretSnap.data() : {};
+      if (s.resetRequired) return { resetRequired: true };
+      if ((s.lockUntil || 0) > Date.now()) return { locked: true };
+      const failedCount = (s.failedCount || 0) + 1;
+      const patch = { failedCount };
+      if (failedCount >= RESET_AFTER) patch.resetRequired = true;
+      else if (failedCount % SHORT_LOCK_AFTER === 0) patch.lockUntil = Date.now() + LOCK_MS;
+      tx.set(secretRef, patch, { merge: true });
+      return { pinHash: s.pinHash, oldPin: driverSnap.data().pin };
+    });
+
+    if (attempt.resetRequired) throw fail(403, 'For your security, please set a new PIN using a code we will SMS you.', 'RESET_REQUIRED');
+    if (attempt.locked) throw fail(429, 'Too many wrong PINs. Wait 15 minutes, or reset your PIN by SMS.', 'LOCKED');
+
+    let ok;
+    if (!attempt.pinHash && attempt.oldPin != null) {
+      ok = await verifySecret(pin, await hashSecret(attempt.oldPin)); // driver from before PINs were hashed
+    } else {
+      ok = await verifySecret(pin, attempt.pinHash);
+    }
+    if (!ok || attempt.missing) throw wrong();
+
+    await secretRef.set({
+      failedCount: 0, lockUntil: 0, resetRequired: false,
+      ...(attempt.pinHash ? {} : { pinHash: await hashSecret(pin) }),
+    }, { merge: true });
+    if (attempt.oldPin != null) await drivers.doc(driverId).update({ pin: FieldValue.delete() });
+    res.json({ customToken: await driverToken(driverId) });
+  }));
+
+  app.post('/api/driver/pin/code', route(async (req, res) => {
+    const ip = clientIp(req);
+    if (codeLimit.blocked(ip)) throw fail(429, 'Too many code requests. Please try again later.');
+    codeLimit.hit(ip);
+    const driverId = cleanPhone(req.body?.phone);
+    if (!driverId) throw fail(400, 'Please enter a valid South African mobile number.');
+
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    const codeHash = await hashSecret(code);
+    const send = await db.runTransaction(async (tx) => {
+      const driverSnap = await tx.get(drivers.doc(driverId));
+      const secretSnap = await tx.get(secrets.doc(driverId));
+      if (!driverSnap.exists) return false;
+      const s = secretSnap.exists ? secretSnap.data() : {};
+      const recent = (s.codeTimes || []).filter((t) => Date.now() - t < 3600 * 1000);
+      if (recent.length >= CODES_PER_HOUR) return false;
+      tx.set(secrets.doc(driverId), {
+        codeHash, codeExpires: Date.now() + CODE_TTL_MS, codeTries: 0, codeTimes: [...recent, Date.now()],
+      }, { merge: true });
+      return true;
+    });
+    if (send) sendSms(driverId, `KP-Logistics: Your PIN reset code is ${code}. It expires in 10 minutes. Never share it.`, null, 'pin-reset').catch(() => {});
+    // Same answer either way, so this cannot be used to find out who is registered.
+    res.json({ ok: true, message: 'If that number is registered, a code is on its way.' });
+  }));
+
+  app.post('/api/driver/pin/reset', route(async (req, res) => {
+    const driverId = cleanPhone(req.body?.phone);
+    const code = String(req.body?.code || '').trim();
+    const bad = () => fail(400, 'That code is wrong or has expired. Please request a new one.');
+    checkNewPin(req.body?.pin);
+    if (!driverId || !/^\d{6}$/.test(code)) throw bad();
+
+    const secretRef = secrets.doc(driverId);
+    const codeHash = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(secretRef);
+      const s = snap.exists ? snap.data() : {};
+      if (!s.codeHash || s.codeExpires < Date.now() || s.codeTries >= CODE_MAX_TRIES) return null;
+      tx.update(secretRef, { codeTries: s.codeTries + 1 });
+      return s.codeHash;
+    });
+    if (!codeHash || !(await verifySecret(code, codeHash))) throw bad();
+
+    const pinHash = await hashSecret(req.body.pin);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(secretRef);
+      if (snap.data().codeHash !== codeHash) throw bad(); // already used
+      tx.update(secretRef, {
+        pinHash, failedCount: 0, lockUntil: 0, resetRequired: false,
+        codeHash: FieldValue.delete(), codeExpires: FieldValue.delete(), codeTries: FieldValue.delete(),
+      });
+      tx.update(drivers.doc(driverId), { pin: FieldValue.delete() });
+    });
+    // Log out any other phone that was using the old PIN.
+    await admin.auth().revokeRefreshTokens(driverUid(driverId)).catch((e) => {
+      if (e.code !== 'auth/user-not-found') throw e;
+    });
+    res.json({ customToken: await driverToken(driverId) });
+  }));
+
+  // ── Driver portal ──────────────────────────────────────────
+  async function findActiveTrip(driverId) {
+    const snap = await bookings.where('driverId', '==', driverId).where('status', 'in', ACTIVE_TRIP).limit(1).get();
+    return snap.empty ? null : snap.docs[0].id;
+  }
+
+  app.get('/api/driver/me', route(async (req, res) => {
+    const driverId = await requireDriver(req);
+    const snap = await drivers.doc(driverId).get();
+    if (!snap.exists) throw fail(401, 'Driver account not found.');
+    res.json({ driver: driverView(snap.data()), activeTrip: await findActiveTrip(driverId) });
+  }));
+
+  app.post('/api/driver/status', route(async (req, res) => {
+    const driverId = await requireDriver(req);
+    const online = req.body?.online === true;
+    const lat = req.body?.lat;
+    const lng = req.body?.lng;
+    if (online && !(Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) {
+      throw fail(400, 'Please allow location access to go online.');
+    }
+    if (await findActiveTrip(driverId)) throw fail(409, 'Please finish your current trip first.');
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(drivers.doc(driverId));
+      if (!snap.exists) throw fail(401, 'Driver account not found.');
+      const d = snap.data();
+      if (online && (!d.licenseVerified || !d.bankVerified)) throw fail(403, 'Your documents must be verified before you can go online.');
+      if (online && (!d.photoUrl || !(d.vehiclePlate || d.plate))) throw fail(403, 'Please complete your profile first (photo and vehicle plate).');
+      tx.update(drivers.doc(driverId), online
+        ? { status: 'online', lat, lng, lastPing: Timestamp.now() }
+        : { status: 'offline' });
+    });
+    res.json({ ok: true });
+  }));
+
+  app.post('/api/driver/profile', route(async (req, res) => {
+    const driverId = await requireDriver(req);
+    const b = req.body || {};
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(drivers.doc(driverId));
+      if (!snap.exists) throw fail(401, 'Driver account not found.');
+      const d = snap.data();
+      const patch = {};
+      if (b.vehiclePlate !== undefined) {
+        patch.vehiclePlate = text(b.vehiclePlate, 15).toUpperCase();
+        if (!patch.vehiclePlate) throw fail(400, 'Please enter your vehicle plate.');
+      }
+      if (b.bankingDetails !== undefined) {
+        const k = b.bankingDetails || {};
+        const bank = {
+          bankName: text(k.bankName, 40), accountHolder: text(k.accountHolder, 80), accountNumber: text(k.accountNumber, 20).replace(/\s/g, ''),
+          branchCode: text(k.branchCode, 20), accountType: text(k.accountType, 20),
+        };
+        if (Object.values(bank).some((v) => !v)) throw fail(400, 'Please fill in all your banking details.');
+        if (!/^\d{6,16}$/.test(bank.accountNumber)) throw fail(400, 'Please check your account number.');
+        const changed = Object.keys(bank).some((key) => bank[key] !== d.bankingDetails?.[key]);
+        patch.bankingDetails = bank;
+        // New bank details must be checked again before money goes there.
+        if (changed) patch.bankVerified = false;
+        if (d.status !== 'busy') patch.status = 'Profile Completed - Pending Review';
+      }
+      if (!Object.keys(patch).length) throw fail(400, 'Nothing to save.');
+      tx.update(drivers.doc(driverId), patch);
+    });
+    res.json({ ok: true });
+  }));
+
+  function detectType(buf) {
+    if (buf.length < 12) return null;
+    if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return ['image/jpeg', 'jpg'];
+    if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return ['image/png', 'png'];
+    if (buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return ['image/webp', 'webp'];
+    if (buf.toString('latin1', 0, 5) === '%PDF-') return ['application/pdf', 'pdf'];
+    if (/^ftyp(heic|heix|mif1)$/.test(buf.toString('latin1', 4, 12))) return ['image/heic', 'heic'];
+    return null;
+  }
+
+  // Check the login before reading the file, so strangers cannot send large uploads.
+  const driverOnly = async (req, res, next) => {
+    try { req.driverId = await requireDriver(req); next(); }
+    catch (err) { res.status(err.status || 500).json({ error: err.message }); }
+  };
+  app.post('/api/driver/upload/:kind', driverOnly, express.raw({ type: () => true, limit: '10mb' }), route(async (req, res) => {
+    const { driverId } = req;
+    const { kind } = req.params;
+    const isPhoto = has(PHOTO_KINDS, kind);
+    if (!isPhoto && !DOCUMENT_KINDS.includes(kind)) throw fail(400, 'Unknown file type.');
+    const type = Buffer.isBuffer(req.body) ? detectType(req.body) : null;
+    if (!type || (isPhoto && type[0] === 'application/pdf')) throw fail(400, isPhoto ? 'Please upload a photo.' : 'Please upload a photo or PDF.');
+
+    const bucket = admin.storage().bucket(storageBucket);
+    const path = `drivers/${driverId}/${kind}/${Date.now()}_${crypto.randomBytes(6).toString('hex')}.${type[1]}`;
+    const metadata = { contentType: type[0] };
+    const patch = {};
+    if (isPhoto) {
+      const token = crypto.randomUUID();
+      metadata.metadata = { firebaseStorageDownloadTokens: token };
+      patch[PHOTO_KINDS[kind]] = `https://firebasestorage.googleapis.com/v0/b/${storageBucket}/o/${encodeURIComponent(path)}?alt=media&token=${token}`;
+    } else {
+      patch[`files.${kind}`] = kind === 'vehicle360' ? FieldValue.arrayUnion(path) : path;
+      patch[`${kind}Submitted`] = true;
+    }
+    await bucket.file(path).save(req.body, { resumable: false, metadata });
+    await drivers.doc(driverId).update(patch);
+    res.json({ ok: true, ...(isPhoto ? { url: patch[PHOTO_KINDS[kind]] } : {}) });
+  }));
+
+  app.post('/api/driver/trip', route(async (req, res) => {
+    const bookingRef = await authDriver(req, res);
+    if (!bookingRef) return;
+    const snap = await bookingRef.get();
+    if (!snap.exists) throw fail(404, 'Booking not found');
+    res.json({ trip: tripView(snap.data()) });
+  }));
+
+  // ── Customer booking and tracking ──────────────────────────
+  const bookingLimit = createLimiter(15, 3600 * 1000);
+
+  async function getRoute(pickup, dropoff) {
+    const key = process.env.GOOGLE_MAPS_SERVER_KEY;
+    if (!key) {
+      console.error('[Fare] GOOGLE_MAPS_SERVER_KEY is not set, so trips cannot be priced');
+      throw fail(503, 'Online booking is unavailable right now. Please contact us on WhatsApp.');
+    }
+    let data = {};
+    let ok = false;
+    try {
+      const r = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': key,
+          'X-Goog-FieldMask': 'routes.distanceMeters,routes.legs.startLocation,routes.legs.endLocation',
+        },
+        body: JSON.stringify({ origin: { address: pickup }, destination: { address: dropoff }, travelMode: 'DRIVE', regionCode: 'za' }),
+        signal: AbortSignal.timeout(10000),
+      });
+      data = await r.json();
+      ok = r.ok;
+      if (!ok) console.error('[Fare] Google Routes error:', r.status, data.error?.message);
+    } catch (e) {
+      console.error('[Fare] Google Routes request failed:', e.message);
+    }
+    if (!ok) throw fail(502, 'We could not price this trip right now. Please try again in a minute.');
+    const found = data.routes?.[0];
+    if (!found) throw fail(422, 'We could not find a driving route between those addresses. Please check them.');
+    const leg = found.legs?.[0] || {};
+    const point = (loc) => ({ lat: loc?.latLng?.latitude ?? null, lng: loc?.latLng?.longitude ?? null });
+    // Google leaves the distance out when it is zero.
+    return { distanceKm: (found.distanceMeters || 0) / 1000, start: point(leg.startLocation), end: point(leg.endLocation) };
+  }
+
+  function newBookingRef() {
+    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    return 'KP_PAY_' + Array.from(crypto.randomBytes(14), (n) => letters[n % 32]).join('');
+  }
+
+  app.get('/api/fare-config', route(async (req, res) => { res.json(fareConfig()); }));
+
+  app.post('/api/bookings', route(async (req, res) => {
+    const user = await requireCustomer(req);
+    if (bookingLimit.blocked(user.uid)) throw fail(429, 'Too many bookings in the last hour. Please contact us on WhatsApp.');
+
+    const b = req.body || {};
+    const pickup = text(b.pickup, 250);
+    const dropoff = text(b.dropoff, 250);
+    const phone = cleanPhone(b.phone);
+    const assistantCount = Number(b.assistantCount || 0);
+    if (!pickup || !dropoff) throw fail(400, 'Please enter both addresses.');
+    if (!phone) throw fail(400, 'Please enter a valid South African mobile number.');
+    if (!ZONES.includes(b.zone)) throw fail(400, 'Please choose a zone.');
+    if (!has(BASE_PRICES, b.vehicleType)) throw fail(400, 'Please choose a vehicle.');
+    if (!has(WEIGHT_PREMIUMS, b.weightCategory)) throw fail(400, 'Please choose a load weight.');
+    if (!Number.isInteger(assistantCount) || assistantCount < 0 || assistantCount > MAX_HELPERS) throw fail(400, 'Please choose 0 to 10 helpers.');
+    bookingLimit.hit(user.uid);
+
+    const trip = await getRoute(pickup, dropoff);
+    const { fareRand, helperRand } = calcBookingFare({ vehicleType: b.vehicleType, weightCategory: b.weightCategory, assistantCount, distanceKm: trip.distanceKm });
+    if (fareRand < MIN_FARE_RAND || fareRand > MAX_FARE_RAND) throw fail(422, 'This trip needs a custom quote. Please contact us on WhatsApp.');
+
+    const ref = newBookingRef();
+    await bookings.doc(ref).create({
+      pickup, dropoff, zone: b.zone, vehicleType: b.vehicleType, weightCategory: b.weightCategory, assistantCount,
+      phone: '0' + phone.slice(2),
+      clientEmail: user.email,
+      clientName: user.name || 'Client',
+      clientUid: user.uid,
+      clientRating: 5.0,
+      estimatedDistanceKm: `${trip.distanceKm.toFixed(1)} km`,
+      estimatedFare: `R ${fareRand}.00`,
+      fareCents: fareRand * 100,
+      helperRand,
+      fuelBothWays: true,
+      paymentReference: ref,
+      status: 'Pending Payment',
+      pickupLat: trip.start.lat, pickupLng: trip.start.lng,
+      dropoffLat: trip.end.lat, dropoffLng: trip.end.lng,
+      createdAt: Timestamp.now(),
+    });
+
+    const r = await fetch('https://payments.yoco.com/api/checkouts', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.YOCO_SECRET_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        amount: fareRand * 100,
+        currency: 'ZAR',
+        successUrl: `https://kplogistics.online/?payment=success&ref=${ref}`,
+        cancelUrl: 'https://kplogistics.online/?payment=cancelled',
+        failureUrl: 'https://kplogistics.online/?payment=failed',
+        metadata: { bookingRef: ref },
+      }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.redirectUrl) {
+      console.error('Yoco checkout creation failed:', r.status, data);
+      throw fail(502, 'We could not open the payment page. Please try again.');
+    }
+    res.json({ ref, fareRand, redirectUrl: data.redirectUrl });
+  }));
+
+  // Only wrong references count, so real customers are never slowed down.
+  const trackMisses = createLimiter(30, 10 * 60 * 1000);
+  app.get('/api/track/:ref', route(async (req, res) => {
+    const ip = clientIp(req);
+    if (trackMisses.blocked(ip)) throw fail(429, 'Too many wrong references. Please try again later.');
+    const { ref } = req.params;
+    const snap = isValidRef(ref) ? await bookings.doc(ref).get() : null;
+    if (!snap || !snap.exists) {
+      trackMisses.hit(ip);
+      throw fail(404, 'Booking not found');
+    }
+    res.json({ booking: trackView(snap.data()) });
+  }));
+
+  // ── Admin dashboard ────────────────────────────────────────
+  app.get('/api/admin/overview', route(async (req, res) => {
+    await requireAdmin(req);
+    const [b, d] = await Promise.all([
+      bookings.orderBy('createdAt', 'desc').limit(200).get(),
+      drivers.orderBy('createdAt', 'desc').limit(500).get(),
+    ]);
+    res.json({
+      bookings: b.docs.map((s) => ({ id: s.id, ...toPlain(s.data()) })),
+      drivers: d.docs.map((s) => adminDriverView(s.id, s.data())),
+    });
+  }));
+
+  // A short-lived link to one private document.
+  app.get('/api/admin/file', route(async (req, res) => {
+    await requireAdmin(req);
+    const path = String(req.query.path || '');
+    if (!/^drivers\/27\d{9}\/[a-z0-9]+\/[A-Za-z0-9_.]+$/.test(path)) throw fail(400, 'Bad file');
+    const [url] = await admin.storage().bucket(storageBucket).file(path).getSignedUrl({ action: 'read', expires: Date.now() + 5 * 60 * 1000 });
+    res.json({ url });
+  }));
+
+  return { requireDriver };
+};

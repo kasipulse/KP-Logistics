@@ -24,7 +24,7 @@
         <p class="text-sm text-slate-500 mt-1 font-medium">Log in to your driver portal</p>
       </div>
 
-      <div class="space-y-3">
+      <div class="space-y-3" id="loginFields">
         <div>
           <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Phone Number</label>
           <input type="tel" id="loginPhone" placeholder="e.g. 0821234567" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm">
@@ -39,6 +39,29 @@
           <span>Log In</span>
           <i class="fa-solid fa-arrow-right"></i>
         </button>
+        <button id="showResetBtn" type="button" class="w-full text-xs text-slate-500 font-bold hover:text-orange-500 transition">Forgot your PIN?</button>
+      </div>
+
+      <!-- RESET PIN BY SMS -->
+      <div class="space-y-3 hidden" id="resetFields">
+        <p id="resetMsg" class="text-xs text-slate-600">We will SMS a 6-digit code to your registered number.</p>
+        <div>
+          <label for="resetPhone" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Phone Number</label>
+          <input type="tel" id="resetPhone" placeholder="e.g. 0821234567" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-center tracking-[0.5em]">
+        </div>
+        <button id="sendCodeBtn" type="button" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 rounded-xl text-sm transition">Send Code</button>
+        <div id="resetStep2" class="space-y-3 hidden">
+          <div>
+            <label for="resetCode" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">SMS Code</label>
+            <input type="text" id="resetCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-center tracking-[0.5em]">
+          </div>
+          <div>
+            <label for="resetPin" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">New 4-Digit PIN</label>
+            <input type="password" id="resetPin" inputmode="numeric" maxlength="4" class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 focus:bg-white focus:border-orange-500 outline-none transition font-semibold text-sm text-center tracking-[0.5em]">
+          </div>
+          <button id="resetPinBtn" type="button" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-4 rounded-xl transition">Save PIN and Log In</button>
+        </div>
+        <button id="hideResetBtn" type="button" class="w-full text-xs text-slate-500 font-bold hover:text-orange-500 transition">Back to login</button>
       </div>
 
       <div class="text-center pt-2 border-t border-slate-100">
@@ -237,27 +260,11 @@
   </nav>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, query, where } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-    import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
+    import { onDriver, isLoggedIn, logOut, apiGet, apiPost, uploadFile, shrinkPhoto, startSession } from "./driver-session.js";
 
-    const firebaseConfig = {
-      apiKey: "AIzaSyABtMzUk8hZ0fJgPG3Osz2lQ64RkmBS3kw",
-      authDomain: "kp-logistics-1a015.firebaseapp.com",
-      projectId: "kp-logistics-1a015",
-      storageBucket: "kp-logistics-1a015.firebasestorage.app",
-      messagingSenderId: "334125590321",
-      appId: "1:334125590321:web:2adf74f76c7a68c6ddb210"
-    };
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
-    const storage = getStorage(app);
-
-    let driverId = localStorage.getItem('kp_driver_id');
     let isOnline = false;
     let driverData = {};
-    let profileUnsubscribe = null;
-    let tripsUnsubscribe = null;
+    let refreshTimer = null;
 
     const loginModal = document.getElementById('loginModal');
     const toggleBtn = document.getElementById('toggleOnlineBtn');
@@ -269,173 +276,174 @@
       loginModal.classList.remove('hidden');
     }
 
-    document.getElementById('loginBtn').addEventListener('click', async () => {
-      const phoneInput = document.getElementById('loginPhone').value.trim();
-      const pin = document.getElementById('loginPin').value.trim();
+    const byId = (id) => document.getElementById(id);
 
-      if (!phoneInput || !pin) {
-        alert("Please enter both phone number and PIN.");
-        return;
-      }
+    async function withButton(btn, label, work) {
+      const old = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerText = label;
+      try { await work(); } catch (e) { alert(e.message || "Something went wrong. Check your connection."); }
+      btn.disabled = false;
+      btn.innerHTML = old;
+    }
 
-      let cleanPhone = phoneInput.replace(/\s+/g, '').replace('+', '');
-      if (cleanPhone.startsWith('0')) cleanPhone = '27' + cleanPhone.slice(1);
+    function showReset(message) {
+      byId('loginFields').classList.add('hidden');
+      byId('resetFields').classList.remove('hidden');
+      byId('resetPhone').value = byId('loginPhone').value;
+      if (message) byId('resetMsg').textContent = message;
+    }
 
-      try {
-        const docSnap = await getDoc(doc(db, 'drivers', cleanPhone));
-        if (docSnap.exists() && docSnap.data().pin === pin) {
-          localStorage.setItem('kp_driver_id', cleanPhone);
-          loginModal.classList.add('hidden');
-          driverId = cleanPhone;
-          startApp();
-        } else {
-          alert("Invalid phone number or PIN.");
+    byId('loginBtn').addEventListener('click', () => {
+      const phone = byId('loginPhone').value.trim();
+      const pin = byId('loginPin').value.trim();
+      if (!phone || !pin) { alert("Please enter both phone number and PIN."); return; }
+      withButton(byId('loginBtn'), 'Logging in...', async () => {
+        try {
+          await startSession('/api/driver/login', { phone, pin });
+        } catch (e) {
+          if (e.code !== 'RESET_REQUIRED') throw e;
+          showReset(e.message);
+        } finally {
+          byId('loginPin').value = '';
         }
-      } catch (e) {
-        console.error(e);
-        alert("Login failed. Check your connection.");
-      }
+      });
     });
+    byId('showResetBtn').addEventListener('click', () => showReset());
+    byId('hideResetBtn').addEventListener('click', () => {
+      byId('resetFields').classList.add('hidden');
+      byId('loginFields').classList.remove('hidden');
+    });
+    byId('sendCodeBtn').addEventListener('click', () => withButton(byId('sendCodeBtn'), 'Sending...', async () => {
+      const r = await apiPost('/api/driver/pin/code', { phone: byId('resetPhone').value.trim() });
+      byId('resetMsg').textContent = r.message;
+      byId('resetStep2').classList.remove('hidden');
+    }));
+    byId('resetPinBtn').addEventListener('click', () => withButton(byId('resetPinBtn'), 'Saving...', () =>
+      startSession('/api/driver/pin/reset', {
+        phone: byId('resetPhone').value.trim(), code: byId('resetCode').value.trim(), pin: byId('resetPin').value.trim()
+      })));
 
     // --- 2. APP STARTUP ---
-    function startApp() {
-      if (!driverId) {
-        showLogin();
-        return;
+    onDriver((user) => {
+      clearInterval(refreshTimer);
+      if (!user) { showLogin(); return; }
+      loginModal.classList.add('hidden');
+      refresh();
+      refreshTimer = setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && isLoggedIn()) refresh(); });
+
+    async function refresh() {
+      try {
+        const { driver, activeTrip } = await apiGet('/api/driver/me');
+        driverData = driver;
+        renderDriver();
+        activeTripAlert.classList.toggle('hidden', !activeTrip);
+        activeTripAlert.onclick = () => { window.location.href = `driver-update.html?ref=${encodeURIComponent(activeTrip)}`; };
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) logOut();
+        else console.error('Could not refresh:', e);
       }
-      if (profileUnsubscribe) profileUnsubscribe();
-      if (tripsUnsubscribe) tripsUnsubscribe();
+    }
 
-      profileUnsubscribe = onSnapshot(doc(db, 'drivers', driverId), (snap) => {
-        if (snap.exists()) {
-          driverData = snap.data();
+    function renderDriver() {
+      // Header
+      document.getElementById('headerDriverName').textContent = driverData.name || "Driver";
+      document.getElementById('headerRating').textContent = (driverData.rating || 5.0).toFixed(2);
 
-          // Header
-          document.getElementById('headerDriverName').textContent = driverData.name || "Driver";
-          document.getElementById('headerRating').textContent = (driverData.rating || 5.0).toFixed(2);
+      // Avatar
+      if (driverData.photoUrl) {
+        document.getElementById('profilePic').src = driverData.photoUrl;
+        if (!document.getElementById('profilePhotoInput').files.length) document.getElementById('editProfilePreview').src = driverData.photoUrl;
+      } else {
+        const nameParts = (driverData.name || "Driver").split(' ');
+        const initials = nameParts.length > 1 ? nameParts[0][0] + nameParts[1][0] : nameParts[0][0];
+        const url = `https://ui-avatars.com/api/?name=${initials}&background=f97316&color=fff&size=128`;
+        document.getElementById('profilePic').src = url;
+        if (!document.getElementById('profilePhotoInput').files.length) document.getElementById('editProfilePreview').src = url;
+      }
 
-          // Avatar
-          if (driverData.photoUrl) {
-            document.getElementById('profilePic').src = driverData.photoUrl;
-            document.getElementById('editProfilePreview').src = driverData.photoUrl;
-          } else {
-            const nameParts = (driverData.name || "Driver").split(' ');
-            const initials = nameParts.length > 1 ? nameParts[0][0] + nameParts[1][0] : nameParts[0][0];
-            const url = `https://ui-avatars.com/api/?name=${initials}&background=f97316&color=fff&size=128`;
-            document.getElementById('profilePic').src = url;
-            document.getElementById('editProfilePreview').src = url;
-          }
+      // Wallet & Payout
+      const balance = driverData.walletBalance || 0;
+      document.getElementById('walletBalance').textContent = `R ${balance.toFixed(2)}`;
+      if (driverData.bankVerified && driverData.licenseVerified) {
+        document.getElementById('payoutDate').textContent = "Friday, 28 Nov";
+        document.getElementById('payoutBank').textContent = `${driverData.bankName || 'Bank'} (****${driverData.bankLast4 || ''})`;
+        document.getElementById('payoutAmount').textContent = `R ${balance.toFixed(2)}`;
+        document.getElementById('verificationStatusText').textContent = "Fully Verified";
+        document.getElementById('verificationStatusText').className = "text-[10px] text-emerald-500 font-bold";
+      } else {
+        document.getElementById('payoutDate').textContent = "Pending Verification";
+        document.getElementById('payoutAmount').textContent = "R 0.00";
+        document.getElementById('payoutBank').textContent = "No Bank Linked";
+        document.getElementById('verificationStatusText').textContent = "Action Required";
+        document.getElementById('verificationStatusText').className = "text-[10px] text-red-500 font-bold";
+      }
 
-          // Wallet & Payout
-          const balance = driverData.walletBalance || 0;
-          document.getElementById('walletBalance').textContent = `R ${balance.toFixed(2)}`;
-          if (driverData.bankVerified && driverData.licenseVerified) {
-            document.getElementById('payoutDate').textContent = "Friday, 28 Nov";
-            document.getElementById('payoutBank').textContent = `${driverData.bankName || 'Bank'} (****${driverData.bankAccount?.slice(-4) || ''})`;
-            document.getElementById('payoutAmount').textContent = `R ${balance.toFixed(2)}`;
-            document.getElementById('verificationStatusText').textContent = "Fully Verified";
-            document.getElementById('verificationStatusText').className = "text-[10px] text-emerald-500 font-bold";
-          } else {
-            document.getElementById('payoutDate').textContent = "Pending Verification";
-            document.getElementById('payoutAmount').textContent = "R 0.00";
-            document.getElementById('payoutBank').textContent = "No Bank Linked";
-            document.getElementById('verificationStatusText').textContent = "Action Required";
-            document.getElementById('verificationStatusText').className = "text-[10px] text-red-500 font-bold";
-          }
+      // Vehicle
+      const vType = driverData.vehicleType || "bakkie";
+      const displayType = vType === 'bakkie' ? 'Light Bakkie (1-Ton)' :
+                          vType === 'closedbakkie' ? 'Canopy Bakkie' :
+                          vType === 'panelvan' ? 'Panel Van' :
+                          vType === 'medtruck' ? 'Medium Truck (4-Ton)' :
+                          vType === '8ton' ? '8-Ton Truck' : 'Vehicle';
+      document.getElementById('vehicleTypeDisplay').textContent = displayType;
+      document.getElementById('vehicleModelDisplay').textContent = driverData.vehicleModel || "Model not specified";
+      const plateInput = document.getElementById('editVehiclePlate');
+      // Do not overwrite what the driver is busy typing
+      if (!plateInput.dataset.edited) plateInput.value = driverData.vehiclePlate || driverData.plate || '';
 
-          // Vehicle
-          const vType = driverData.vehicleType || "bakkie";
-          const displayType = vType === 'bakkie' ? 'Light Bakkie (1-Ton)' :
-                              vType === 'closedbakkie' ? 'Canopy Bakkie' :
-                              vType === 'panelvan' ? 'Panel Van' :
-                              vType === 'medtruck' ? 'Medium Truck (4-Ton)' :
-                              vType === '8ton' ? '8-Ton Truck' : 'Vehicle';
-          document.getElementById('vehicleTypeDisplay').textContent = displayType;
-          document.getElementById('vehicleModelDisplay').textContent = driverData.vehicleModel || "Model not specified";
-          document.getElementById('editVehiclePlate').value = driverData.vehiclePlate || driverData.plate || '';
+      // Vehicle photo preview
+      if (driverData.vehiclePhotoUrl && !document.getElementById('vehiclePhotoInput').files.length) {
+        const img = document.getElementById('editVehiclePreview');
+        img.src = driverData.vehiclePhotoUrl;
+        img.classList.remove('hidden');
+      }
 
-          // Vehicle photo preview
-          if (driverData.vehiclePhotoUrl) {
-            const img = document.getElementById('editVehiclePreview');
-            img.src = driverData.vehiclePhotoUrl;
-            img.classList.remove('hidden');
-          }
+      // Document checklist visuals
+      if (driverData.saIdVerified) document.getElementById('icon-id').className = 'fa-solid fa-circle-check text-emerald-500';
+      if (driverData.licenseVerified) document.getElementById('icon-license').className = 'fa-solid fa-circle-check text-emerald-500';
+      if (driverData.bankVerified) document.getElementById('icon-bank').className = 'fa-solid fa-circle-check text-emerald-500';
 
-          // Document checklist visuals
-          if (driverData.saIdVerified) document.getElementById('icon-id').className = 'fa-solid fa-circle-check text-emerald-500';
-          if (driverData.licenseVerified) document.getElementById('icon-license').className = 'fa-solid fa-circle-check text-emerald-500';
-          if (driverData.bankVerified) document.getElementById('icon-bank').className = 'fa-solid fa-circle-check text-emerald-500';
+      // Complete profile banner
+      const missing = [];
+      if (!driverData.photoUrl) missing.push("profile photo");
+      if (!driverData.vehiclePlate && !driverData.plate) missing.push("vehicle plate");
+      const banner = document.getElementById('completeProfileBanner');
+      if (missing.length > 0) {
+        banner.classList.remove('hidden');
+        document.getElementById('completeProfileMsg').textContent =
+          `Please upload your ${missing.join(" and ")} before going online.`;
+      } else {
+        banner.classList.add('hidden');
+      }
 
-          // Complete profile banner
-          const missing = [];
-          if (!driverData.photoUrl) missing.push("profile photo");
-          if (!driverData.vehiclePlate && !driverData.plate) missing.push("vehicle plate");
-          const banner = document.getElementById('completeProfileBanner');
-          if (missing.length > 0) {
-            banner.classList.remove('hidden');
-            document.getElementById('completeProfileMsg').textContent =
-              `Please upload your ${missing.join(" and ")} before going online.`;
-          } else {
-            banner.classList.add('hidden');
-          }
-
-          // Status
-          isOnline = driverData.status === 'online';
-          updateUI();
-        } else {
-          localStorage.removeItem('kp_driver_id');
-          driverId = null;
-          showLogin();
-        }
-      });
-
-      // Active trips
-      const q = query(collection(db, "bookings"), where("driverId", "==", driverId), where("status", "in", ["Assigned", "En Route", "Arrived"]));
-      tripsUnsubscribe = onSnapshot(q, (snapshot) => {
-        if (!snapshot.empty) {
-          activeTripAlert.classList.remove('hidden');
-          activeTripAlert.onclick = () => window.location.href = `driver-update.html?ref=${snapshot.docs[0].id}`;
-        } else {
-          activeTripAlert.classList.add('hidden');
-        }
-      });
+      // Status
+      isOnline = driverData.status === 'online';
+      updateUI();
     }
 
     // --- 3. TOGGLE ONLINE LOGIC ---
     toggleBtn.addEventListener('click', async () => {
-      if (!driverId) return showLogin();
-
-      if (isOnline) {
-        isOnline = false;
-        await setDoc(doc(db, 'drivers', driverId), { status: 'offline' }, { merge: true });
-        updateUI();
-      } else {
-        if (!driverData.licenseVerified || !driverData.bankVerified) {
-          alert("You must complete your document verifications before going online.");
-          return;
+      if (!isLoggedIn()) return showLogin();
+      const goOnline = !isOnline;
+      toggleBtn.disabled = true;
+      try {
+        let body = { online: false };
+        if (goOnline) {
+          toggleBtn.textContent = 'Locating...';
+          const pos = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(
+            resolve, () => reject(new Error("Please allow location access to go online.")), { enableHighAccuracy: true, timeout: 20000 }));
+          body = { online: true, lat: pos.coords.latitude, lng: pos.coords.longitude };
         }
-        if (!driverData.photoUrl || (!driverData.vehiclePlate && !driverData.plate)) {
-          alert("Please complete your profile first (photo + vehicle plate).");
-          return;
-        }
-        toggleBtn.textContent = 'Locating...';
-        toggleBtn.disabled = true;
-        navigator.geolocation.getCurrentPosition(async (position) => {
-          isOnline = true;
-          await setDoc(doc(db, 'drivers', driverId), {
-            status: 'online',
-            lat: position.coords.latitude,
-            lng: position.coords.longitude,
-            lastPing: new Date()
-          }, { merge: true });
-          toggleBtn.disabled = false;
-          updateUI();
-        }, (error) => {
-          alert("Please allow location access to go online.");
-          toggleBtn.textContent = 'Go Online';
-          toggleBtn.disabled = false;
-        }, { enableHighAccuracy: true });
+        await apiPost('/api/driver/status', body);
+        isOnline = goOnline;
+      } catch (e) {
+        alert(e.message);
       }
+      toggleBtn.disabled = false;
+      updateUI();
     });
 
     function updateUI() {
@@ -451,73 +459,33 @@
     }
 
     // --- 4. UPLOAD DOCUMENT LOGIC ---
-    window.uploadDocument = async function(type) {
-      if (!driverId) return showLogin();
-
+    window.uploadDocument = function(type) {
+      if (!isLoggedIn()) return showLogin();
+      const btn = window.event.target;
       const input = document.createElement('input');
       input.type = 'file';
       input.accept = 'image/*,.pdf';
-
-      input.onchange = async (e) => {
-        const file = e.target.files[0];
+      input.onchange = async () => {
+        const file = input.files[0];
         if (!file) return;
-        const storageRef = ref(storage, `drivers/${driverId}/${type}_${Date.now()}`);
+        if (file.size > 10 * 1024 * 1024) { alert("File too large (max 10MB)."); return; }
+        btn.innerText = "Uploading...";
+        btn.disabled = true;
         try {
-          const btn = event.target;
-          const oldText = btn.innerText;
-          btn.innerText = "Uploading...";
-          btn.disabled = true;
-
-          await uploadBytes(storageRef, file);
-          const downloadUrl = await getDownloadURL(storageRef);
-
-          const updateData = {};
-          updateData[`${type}Url`] = downloadUrl;
-          updateData[`${type}Submitted`] = true;
-
-          await setDoc(doc(db, 'drivers', driverId), updateData, { merge: true });
-
+          await uploadFile(type, file);
           btn.innerText = "Submitted";
-          alert(`${type} uploaded successfully! Awaiting admin approval.`);
+          alert("Uploaded successfully! Awaiting admin approval.");
         } catch (err) {
-          console.error(err);
-          alert("Upload failed. Please try again.");
-          event.target.innerText = "Upload";
-          event.target.disabled = false;
+          alert(err.message || "Upload failed. Please try again.");
+          btn.innerText = "Upload";
         }
+        btn.disabled = false;
       };
       input.click();
     };
 
     // --- 5. PROFILE PHOTO + VEHICLE PLATE + VEHICLE PHOTO SAVE ---
-    async function uploadImage(file, folder) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const img = new Image();
-          img.onload = async () => {
-            try {
-              const maxW = 800;
-              const scale = Math.min(1, maxW / img.width);
-              const canvas = document.createElement('canvas');
-              canvas.width = img.width * scale;
-              canvas.height = img.height * scale;
-              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-              const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.8));
-              const path = `${folder}/${Date.now()}_${Math.random().toString(36).slice(2)}.jpg`;
-              const sRef = ref(storage, path);
-              await uploadBytes(sRef, blob);
-              const url = await getDownloadURL(sRef);
-              resolve(url);
-            } catch (err) { reject(err); }
-          };
-          img.onerror = () => reject(new Error("Invalid image"));
-          img.src = reader.result;
-        };
-        reader.onerror = () => reject(new Error("Could not read file"));
-        reader.readAsDataURL(file);
-      });
-    }
+    document.getElementById('editVehiclePlate').addEventListener('input', (e) => { e.target.dataset.edited = '1'; });
 
     document.getElementById('profilePhotoInput')?.addEventListener('change', (e) => {
       const file = e.target.files[0];
@@ -542,7 +510,7 @@
     });
 
     document.getElementById('saveProfileBtn')?.addEventListener('click', async () => {
-      if (!driverId) return showLogin();
+      if (!isLoggedIn()) return showLogin();
 
       const btn = document.getElementById('saveProfileBtn');
       const origText = btn.innerText;
@@ -550,31 +518,29 @@
       btn.innerText = "Saving...";
 
       try {
-        const updates = {};
+        const plateInput = document.getElementById('editVehiclePlate');
+        const plate = plateInput.value.trim().toUpperCase();
+        const profileInput = document.getElementById('profilePhotoInput');
+        const vehicleInput = document.getElementById('vehiclePhotoInput');
+        const plateChanged = plate && plate !== (driverData.vehiclePlate || '');
 
-        const plateInput = document.getElementById('editVehiclePlate').value.trim().toUpperCase();
-        if (plateInput) updates.vehiclePlate = plateInput;
-
-        const profileFile = document.getElementById('profilePhotoInput').files[0];
-        if (profileFile) {
-          btn.innerText = "Uploading photo...";
-          updates.photoUrl = await uploadImage(profileFile, `drivers/${driverId}/profile`);
-        }
-
-        const vehicleFile = document.getElementById('vehiclePhotoInput').files[0];
-        if (vehicleFile) {
-          btn.innerText = "Uploading vehicle photo...";
-          updates.vehiclePhotoUrl = await uploadImage(vehicleFile, `drivers/${driverId}/vehicle`);
-        }
-
-        if (Object.keys(updates).length === 0) {
+        if (!plateChanged && !profileInput.files[0] && !vehicleInput.files[0]) {
           alert("Nothing to save. Change something first.");
-          btn.disabled = false;
-          btn.innerText = origText;
           return;
         }
-
-        await setDoc(doc(db, 'drivers', driverId), updates, { merge: true });
+        if (profileInput.files[0]) {
+          btn.innerText = "Uploading photo...";
+          await uploadFile('profile', await shrinkPhoto(profileInput.files[0]));
+          profileInput.value = '';
+        }
+        if (vehicleInput.files[0]) {
+          btn.innerText = "Uploading vehicle photo...";
+          await uploadFile('vehicle', await shrinkPhoto(vehicleInput.files[0]));
+          vehicleInput.value = '';
+        }
+        if (plateChanged) await apiPost('/api/driver/profile', { vehiclePlate: plate });
+        delete plateInput.dataset.edited;
+        await refresh();
         alert("Profile updated ✅");
       } catch (err) {
         console.error(err);
@@ -585,8 +551,6 @@
       }
     });
 
-    // --- START APP ON LOAD ---
-    startApp();
   </script>
 </body>
 </html>

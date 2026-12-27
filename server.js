@@ -5,9 +5,13 @@ const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
 const admin = require('firebase-admin');
+const { splitFare, calcReturnFare } = require('./lib/fare');
+const registerApi = require('./routes/api');
 
 const app = express();
+app.set('trust proxy', 1);
 
+const STORAGE_BUCKET = 'kp-logistics-1a015.firebasestorage.app';
 const FIREBASE_AUTH_HOST = 'https://kp-logistics-1a015.firebaseapp.com';
 
 // ─────────────────────────────────────────────────────────────
@@ -67,16 +71,7 @@ function escapeHtml(value) {
 // TRIP LIFECYCLE HELPERS
 // ─────────────────────────────────────────────────────────────
 // LIFECYCLE-HELPERS-START
-const COMMISSION_RATE = 0.12;
-const RETURN_BASE_FACTOR = 0.5;
 const WAIT_BLOCK_MINUTES = 15;
-const BASE_PRICES = { bakkie: 350, closedbakkie: 400, panelvan: 520, medtruck: 890, '8ton': 2200, '8tonside': 2500, flatbed: 3000, towtruck: 1800 };
-const FUEL_PRICES = { petrol: 30.28, diesel: 33.29 };
-const FUEL_RATES = {
-  petrol: { bakkie: 0.11, closedbakkie: 0.12, panelvan: 0.13, medtruck: 0.21, '8ton': 0.35, '8tonside': 0.38, flatbed: 0.42, towtruck: 0.30 },
-  diesel: { bakkie: 0.08, closedbakkie: 0.09, panelvan: 0.10, medtruck: 0.16, '8ton': 0.35, '8tonside': 0.38, flatbed: 0.42, towtruck: 0.30 },
-};
-const DIESEL_VEHICLES = ['8ton', '8tonside', 'flatbed', 'towtruck'];
 const WAIT_RULES = {
   bakkie: { free: 30, rate: 50 },
   closedbakkie: { free: 30, rate: 50 },
@@ -125,16 +120,6 @@ function calcWait(startMs, endMs, rule) {
   return { ...base, minutes: Math.round(minutes), blocks, charge: blocks * rule.rate };
 }
 
-function calcReturnFare(b) {
-  const vt = b.vehicleType;
-  const base = BASE_PRICES[vt] || 350;
-  const km = parseFloat(String(b.estimatedDistanceKm || '').replace(/[^0-9.]/g, '')) || 15;
-  const fuelType = DIESEL_VEHICLES.includes(vt) ? 'diesel' : 'petrol';
-  const rate = FUEL_RATES[fuelType][vt] || 0.11;
-  const fuel = km * rate * FUEL_PRICES[fuelType];
-  return Math.round(base * RETURN_BASE_FACTOR + fuel);
-}
-
 function buildSettlement(b, waiting, includeReturn) {
   const waitRand = (waiting?.pickup?.charge || 0) + (waiting?.dropoff?.charge || 0);
   const returnRand = includeReturn ? (b.returnRequest?.fareRand || 0) : 0;
@@ -158,9 +143,26 @@ async function createDriverToken(bookingId) {
 
 async function authDriver(req, res) {
   const { ref, token } = req.body || {};
-  if (!isValidRef(ref) || typeof token !== 'string' || !token) {
+  if (!isValidRef(ref)) {
     res.status(400).json({ error: 'Bad request' });
     return null;
+  }
+  // No SMS link token: accept a logged-in driver, but only for their own trip.
+  if (typeof token !== 'string' || !token) {
+    let driverId;
+    try {
+      driverId = await api.requireDriver(req);
+    } catch (err) {
+      res.status(err.status || 500).json({ error: err.message });
+      return null;
+    }
+    const bookingRef = db.collection('bookings').doc(ref);
+    const snap = await bookingRef.get();
+    if (!snap.exists || snap.data().driverId !== driverId) {
+      res.status(403).json({ error: 'This trip is not assigned to you.' });
+      return null;
+    }
+    return bookingRef;
   }
   const secretSnap = await db.collection('bookingSecrets').doc(ref).get();
   const expected = secretSnap.exists ? String(secretSnap.data().driverToken || '') : '';
@@ -184,8 +186,7 @@ async function finalizeTrip(ref) {
     if (b.walletCredited) return;
 
     const tripFare = parseRand(b.estimatedFare);
-    const commission = Math.round(tripFare * COMMISSION_RATE * 100) / 100;
-    const tripNet = Math.round((tripFare - commission) * 100) / 100;
+    const { helperRand, commission, tripNet } = splitFare(tripFare, b.helperRand);
     const extrasPaid = b.extras && b.extras.paid;
     const extrasCard = extrasPaid && b.extras.method === 'card' ? b.extras.totalRand : 0;
     const extrasCash = extrasPaid && b.extras.method === 'cash' ? b.extras.totalRand : 0;
@@ -195,7 +196,7 @@ async function finalizeTrip(ref) {
       status: 'Completed',
       completedAt: b.completedAt || admin.firestore.Timestamp.now(),
       walletCredited: true,
-      earnings: { tripFare, commission, tripNet, extrasCard, extrasCash, driverCredit },
+      earnings: { tripFare, helperRand, commission, tripNet, extrasCard, extrasCash, driverCredit },
       driverLocation: admin.firestore.FieldValue.delete(),
     });
 
@@ -367,10 +368,21 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
         }
 
         const paidCents = Number(event.payload?.amount);
-        const expectedRand = parseFloat(String(booking.estimatedFare || '').replace(/[^0-9.]/g, ''));
-        if (Number.isFinite(paidCents) && Number.isFinite(expectedRand) && Math.round(expectedRand * 100) !== paidCents) {
-          console.warn(`[Yoco] AMOUNT MISMATCH for ${bookingRef}: paid ${paidCents} cents, expected ${Math.round(expectedRand * 100)}`);
-          await bookingDoc.ref.set({ amountMismatch: true, paidCents }, { merge: true });
+        const expectedCents = booking.fareCents;
+        if (paidCents !== expectedCents) {
+          // Wrong amount, or a booking whose price was not set by this server: hold it for a person to check.
+          console.warn(`[Yoco] AMOUNT MISMATCH for ${bookingRef}: paid ${paidCents} cents, expected ${expectedCents}`);
+          await bookingDoc.ref.set({
+            status: 'Payment Review',
+            amountMismatch: true,
+            paidCents: Number.isFinite(paidCents) ? paidCents : null,
+          }, { merge: true });
+          await sendSmsInternal(
+            process.env.ADMIN_FALLBACK_PHONE || '0658177124',
+            `KP-Logistics: Payment for ${bookingRef} does not match the fare. No driver was sent. Please check it.`,
+            bookingId, 'admin'
+          );
+          return res.status(200).send('OK');
         }
 
         await bookingDoc.ref.set(
@@ -529,59 +541,12 @@ app.get('/robots.txt', (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────
-// 4. Yoco Checkout Initiation
+// 4. Login, booking, tracking and admin API (routes/api.js)
 // ─────────────────────────────────────────────────────────────
-const MIN_FARE_CENTS = 10000;
-const MAX_FARE_CENTS = 2000000;
-
-app.post('/api/payments/yoco-initiate', async (req, res) => {
-  try {
-    const { amountInCents, bookingRef } = req.body || {};
-
-    if (!amountInCents || !bookingRef) {
-      return res.status(400).json({ error: 'Missing amount or reference' });
-    }
-
-    const cents = Number(amountInCents);
-    if (!Number.isInteger(cents) || cents < MIN_FARE_CENTS || cents > MAX_FARE_CENTS) {
-      return res.status(400).json({ error: 'Invalid amount' });
-    }
-
-    if (!isValidRef(bookingRef)) {
-      return res.status(400).json({ error: 'Invalid reference' });
-    }
-
-    const response = await fetch('https://payments.yoco.com/api/checkouts', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${process.env.YOCO_SECRET_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        amount: cents,
-        currency: 'ZAR',
-        successUrl: `https://kplogistics.online/?payment=success&ref=${encodeURIComponent(bookingRef)}`,
-        cancelUrl: `https://kplogistics.online/?payment=cancelled`,
-        failureUrl: `https://kplogistics.online/?payment=failed`,
-        metadata: { bookingRef: bookingRef },
-      }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      console.error('Yoco checkout creation failed:', data);
-      return res.status(400).json({ error: data.message || 'Yoco checkout failed' });
-    }
-
-    return res.status(200).json({
-      redirectUrl: data.redirectUrl,
-      id: data.id,
-    });
-  } catch (err) {
-    console.error('Yoco initiation error:', err.message);
-    return res.status(500).json({ error: 'Server error initiating Yoco payment.' });
-  }
+const api = registerApi(app, {
+  admin, db, authDriver, isValidRef, normalisePhone,
+  sendSms: sendSmsInternal,
+  storageBucket: STORAGE_BUCKET,
 });
 
 // ─────────────────────────────────────────────────────────────
