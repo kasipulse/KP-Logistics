@@ -34,7 +34,8 @@ label.f{display:block;margin-top:22px;font-weight:600}label.f input,label.f sele
 .shot input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}.shot:focus-within{outline:3px solid var(--link)}.shot img{max-height:200px;max-width:100%;border-radius:10px}.shot.done{border-style:solid;border-color:var(--ok)}
 .face{background:#26324a;color:#fff;border:0!important;min-height:290px}.face svg{width:190px}.face img{width:200px;height:240px;max-height:none;object-fit:cover;border-radius:50%}
 .badge{display:block;width:210px;margin:8px auto 0}
-.seo{border-top:1px solid var(--line);margin-top:12px}.seo h2{margin-bottom:8px}.seo details{border-top:1px solid var(--line);padding:14px 0}.seo summary{font-weight:700;cursor:pointer}.seo details p{margin-top:8px}
+.seo{border-top:1px solid var(--line);margin-top:12px}.seo h2{margin:26px 0 8px}.seo>h2:first-child{margin-top:0}.seo ol,.seo ul{margin:0;padding-left:22px}.seo li+li{margin-top:8px}.kick{display:block;font:700 15px/1.3 Figtree,system-ui,sans-serif;letter-spacing:0;margin-bottom:6px}.seo details{border-top:1px solid var(--line);padding:14px 0}.seo summary{font-weight:700;cursor:pointer}.seo details p{margin-top:8px}
 .note section{margin-top:22px}.note h2{margin-bottom:6px}.note ul{margin:6px 0 0;padding-left:20px}
 @media(min-width:560px){.wrap{border-inline:1px solid var(--line)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.note h2+p,.note p+p{margin-top:8px}.note table{width:100%;border-collapse:collapse;margin-top:12px;font-variant-numeric:tabular-nums}.note td{padding:10px 0;border-bottom:1px solid var(--line)}.note td:last-child{text-align:right;font-weight:700;white-space:nowrap}.note li+li{margin-top:8px}

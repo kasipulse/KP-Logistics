@@ -7,10 +7,14 @@
 - [Amazon Fulfillment Center Transport Johannesburg](https://kplogistics.online/article-ecommerce-dc.html): Secure e-commerce stock replenishment and retail DC drop-off logistics.
 - [Vehicle Selection Guide](https://kplogistics.online/article-vehicle-guide.html): Compare 1-ton canopy bakkies, enclosed panel vans, and 4-ton to 8-ton heavy trucks.
 
+## Owner-Drivers
+- [Owner-driver opportunities in Gauteng](https://kplogistics.online/driver.html): For drivers with their own bakkie, canopy bakkie or panel van. Drivers keep 88% of the fare and are paid every Friday. No joining fee.
+- [Owner-driver guide](https://kplogistics.online/owner-driver-guide.html): What the work pays, what it costs, the documents needed and how to spot a fake job.
+
 ## Platform Features
-- Instant distance-based quote calculator integrated with Google Maps Distance Matrix.
-- Zero-friction instant booking flow with automated Paystack payment processing.
-- Native Android driver dispatch integration with automated push alerts.
+- Instant distance-based quote calculator that uses Google Maps distances.
+- Online booking and card payment through Yoco.
+- Drivers get trips by SMS and use an online driver portal.
 
 ## Operational Coverage
 - Gauteng, South Africa (Johannesburg, Boksburg, Benoni, Germiston, Isando, Midrand, City Deep)
