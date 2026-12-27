@@ -24,6 +24,7 @@ let currentUser = null;
 let bookingDataToResume = null;
 let calculatedDistanceKm = null; // unknown until a route is found: never guess a price
 let distanceFor = '';
+let distanceState = 'idle'; // idle, looking, found or failed
 
 const loginModal = document.getElementById('loginModal');
 const userSessionBanner = document.getElementById('userSessionBanner');
@@ -135,25 +136,48 @@ function browserDistance(pickup, dropoff) {
     });
 }
 
-window.calculateRouteDistance = async function () {
+async function serverDistance(pickup, dropoff) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 12000);
+    try {
+        const r = await fetch('/api/distance', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pickup, dropoff }), signal: stop.signal
+        });
+        return r.ok ? (await r.json()).distanceKm ?? null : null;
+    } catch (e) {
+        return null;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+function wantedRoute() {
     const pickup = document.getElementById('pickup').value.trim();
     const dropoff = document.getElementById('dropoff').value.trim();
-    const wanted = pickup && dropoff ? `${pickup}|${dropoff}` : '';
-    if (wanted === distanceFor) return;
+    return pickup && dropoff ? `${pickup}|${dropoff}` : '';
+}
+
+window.calculateRouteDistance = async function () {
+    const wanted = wantedRoute();
+    if (wanted === distanceFor && distanceState !== 'failed') return;
     distanceFor = wanted;
+    distanceState = wanted ? 'looking' : 'idle';
     calculatedDistanceKm = null;
     updateEstimateDisplay();
     if (!wanted) return;
 
-    let km = await browserDistance(pickup, dropoff).catch(() => null);
-    if (km === null && distanceFor === wanted) {
-        km = await fetch('/api/distance', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pickup, dropoff })
-        }).then((r) => (r.ok ? r.json() : null)).then((d) => d?.distanceKm ?? null).catch(() => null);
+    const pickup = document.getElementById('pickup').value.trim();
+    const dropoff = document.getElementById('dropoff').value.trim();
+    let km = null;
+    for (let attempt = 0; attempt < 2 && km === null; attempt++) {
+        if (attempt) await new Promise((done) => setTimeout(done, 1500));
+        if (distanceFor === wanted) km = await browserDistance(pickup, dropoff).catch(() => null);
+        if (km === null && distanceFor === wanted) km = await serverDistance(pickup, dropoff);
+        if (distanceFor !== wanted) return; // the addresses changed while we waited
     }
-    if (distanceFor !== wanted) return; // the addresses changed while we waited
     calculatedDistanceKm = km;
-    if (km === null) distanceFor = ''; // let the next change try again
+    distanceState = km === null ? 'failed' : 'found';
     updateEstimateDisplay();
 };
 
@@ -176,13 +200,30 @@ function updateEstimateDisplay() {
     const pickupInput = document.getElementById('pickup').value;
     const dropoffInput = document.getElementById('dropoff').value;
     if (!priceEstimateEl || !priceContainer) return;
+    // Catches addresses filled in without the usual events, such as autofill
+    if (wantedRoute() !== distanceFor && !['pickup', 'dropoff'].includes(document.activeElement?.id)) {
+        window.calculateRouteDistance();
+        return;
+    }
     if (!pickupInput || !dropoffInput || !fareConfig) {
         priceContainer.classList.add('hidden');
         return;
     }
     priceContainer.classList.remove('hidden');
     const fare = calculateFinalFare();
-    priceEstimateEl.innerText = fare === null ? 'Working out…' : `R ${fare}.00`;
+    const failed = distanceState === 'failed';
+    priceEstimateEl.innerText = fare !== null ? `R ${fare}.00` : failed ? 'No price yet' : 'Working out…';
+    let retry = document.getElementById('priceRetry');
+    if (!retry) {
+        retry = document.createElement('button');
+        retry.id = 'priceRetry';
+        retry.type = 'button';
+        retry.className = 'mt-2 text-sm font-bold text-orange-800 underline text-left';
+        retry.textContent = 'We could not find that route. Check both addresses, then tap here to try again.';
+        retry.addEventListener('click', () => window.calculateRouteDistance());
+        priceContainer.appendChild(retry);
+    }
+    retry.classList.toggle('hidden', !failed);
 }
 
 window.updateEstimateDisplay = updateEstimateDisplay; // the helper +/- buttons in index.html use this
@@ -263,6 +304,12 @@ async function processBooking(data) {
 
     try {
         const shownFare = calculateFinalFare();
+        if (shownFare === null) {
+            window.calculateRouteDistance();
+            alert('We are still working out your price. Please wait for it to show, then try again.');
+            resetBtn();
+            return;
+        }
         const response = await fetch('/api/bookings', {
             method: 'POST',
             headers: {
