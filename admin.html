@@ -75,10 +75,11 @@
         <!-- Driver Onboarding Requests Section -->
         <section class="bg-white p-6 rounded-2xl shadow-xl border border-slate-200">
             <h2 class="text-xl font-bold mb-4 text-slate-800 flex items-center justify-between">
-                <span>Driver Registrations (Paid)</span>
+                <span>Drivers</span>
                 <span id="driverCount" class="text-xs bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full font-semibold">0 Registered</span>
             </h2>
-            <div id="driversList" class="space-y-4 max-h-[500px] overflow-y-auto pr-2">
+            <input id="driverSearch" type="search" placeholder="Search by name or phone" aria-label="Search drivers" class="w-full mb-3 px-4 py-3 text-base border border-slate-300 rounded-xl">
+            <div id="driversList" class="space-y-3">
                 <p class="text-sm text-slate-400">Loading drivers...</p>
             </div>
         </section>
@@ -286,6 +287,45 @@
                 <div class="flex flex-wrap gap-2">${nudge}<button data-review="reject" class="${smallBtn} bg-white border-red-300 text-red-700">Reject driver</button></div>`;
         };
         const driverBox = (d) => (d.review ? reviewBox(d) : verifyBox(d));
+        const driverPhone = (d) => String(d.phone || String(d.id).replace(/^27/, '0'));
+
+        // How many things are waiting for you on this driver
+        const toCheck = (d) => {
+            const r = d.review;
+            if (r?.rejected) return 0;
+            if (r) return Object.values(r.tasks).filter((t) => t.status === 'sent').length + (r.bankSent && !d.bankVerified ? 1 : 0);
+            return ['license', 'bank'].filter((k) => (d.files?.[k] || d[k + 'Url']) && !d[k + 'Verified']).length;
+        };
+        // One driver: a short line that opens to show everything
+        const driverCard = (d) => {
+            const bank = d.bankingDetails || {}, n = toCheck(d);
+            const [state, color] = d.review?.rejected ? ['Not approved', 'text-red-700'] : n ? [`${n} to check`, 'text-orange-700'] : d.ready ? ['Can take trips', 'text-emerald-700'] : ['Waiting for driver', 'text-slate-600'];
+            const photo = /^https:/.test(d.photoUrl || '') ? `<img src="${esc(d.photoUrl)}" alt="" loading="lazy" class="w-12 h-12 shrink-0 object-cover rounded-full border border-slate-300">` : '<span class="w-12 h-12 shrink-0 rounded-full bg-slate-200"></span>';
+            const docs = Object.entries(d.files || {})
+                .flatMap(([kind, p]) => (Array.isArray(p) ? p.map((x, i) => [`${FILE_NAMES[kind] || kind} ${i + 1}`, x]) : [[FILE_NAMES[kind] || kind, p]]))
+                .map(([label, p]) => `<button data-file="${esc(p)}" class="${smallBtn} bg-white border-slate-300 text-slate-700">${esc(label)}</button>`);
+            // Documents sent on the old site were saved as links
+            const old = [['idUrl', 'ID'], ['saIdUrl', 'ID'], ['licenseUrl', 'Licence'], ['bankUrl', 'Bank letter'], ['vehiclePhotoUrl', 'Vehicle']]
+                .filter(([k]) => /^https:/.test(d[k] || '')).map(([k, label]) => `<a href="${esc(d[k])}" target="_blank" rel="noopener" class="${smallBtn} bg-white border-slate-300 text-slate-700">${label}</a>`);
+            return `<summary class="p-3 flex items-center gap-3 cursor-pointer list-none">${photo}
+                    <span class="min-w-0 flex-1"><b class="block text-base text-slate-800 break-words">${d.name ? esc(d.name) : 'No name yet'}</b><span class="text-xs text-slate-600">${esc(driverPhone(d))}</span></span>
+                    <span class="text-xs font-bold text-right ${color}">${state}</span></summary>
+                <div class="px-4 pb-4 space-y-2">
+                    <p class="text-sm text-slate-600">${esc(d.vehicleType)}, ${esc(d.vehicleModel)}, ${esc(d.vehiclePlate || d.plate)}. ${d.status === 'online' ? 'Online' : 'Offline'}</p>
+                    ${d.email ? `<p class="text-xs text-slate-600">${esc(d.email)}</p>` : ''}
+                    <div class="p-3 bg-white rounded-lg border border-slate-200 space-y-1 text-xs text-slate-600">
+                        <p><b>Bank:</b> ${esc(bank.bankName)} (${esc(bank.accountType)})</p>
+                        <p><b>Holder:</b> ${esc(bank.accountHolder)}</p>
+                        <p><b>Acc No:</b> ${esc(bank.accountNumber)} | <b>Branch:</b> ${esc(bank.branchCode)}</p>
+                    </div>
+                    ${d.review ? '' : `<div class="flex flex-wrap gap-2">${[...docs, ...old].join('') || '<span class="text-xs text-slate-600">No documents yet</span>'}</div>`}
+                    <div data-box data-id="${esc(d.id)}" data-name="${esc(d.name)}" class="pt-2 border-t border-slate-200">${driverBox(d)}</div>
+                </div>`;
+        };
+        document.getElementById('driverSearch').addEventListener('input', (e) => {
+            const q = e.target.value.trim().toLowerCase();
+            document.querySelectorAll('#driversList details').forEach((c) => { c.hidden = !c.dataset.find.includes(q); });
+        });
 
         document.getElementById('driversList').addEventListener('click', async (e) => {
             const b = e.target.closest('[data-review]');
@@ -313,7 +353,7 @@
             b.disabled = true;
             try {
                 const { driver } = await adminGet(path, body);
-                box.innerHTML = driverBox(driver);
+                box.closest('details').innerHTML = driverCard(driver);
             } catch (err) { b.disabled = false; alert(err.message); }
         });
 
@@ -328,7 +368,7 @@
             b.disabled = true;
             try {
                 const { driver } = await adminGet('/api/admin/verify', { driverId: b.dataset.id, check: b.dataset.verify, approved });
-                b.closest('[data-box]').innerHTML = driverBox(driver);
+                b.closest('details').innerHTML = driverCard(driver);
                 loadPay().catch(() => {});
             } catch (err) {
                 b.disabled = false;
@@ -396,36 +436,16 @@
                 driversContainer.innerHTML = "";
                 let dCount = 0;
 
-                drivers.forEach((data) => {
+                [...drivers].sort((x, y) => (toCheck(y) > 0) - (toCheck(x) > 0)).forEach((data) => {
                     dCount++;
-                    const bank = data.bankingDetails || {};
-                    const docLinks = Object.entries(data.files || {})
-                        .flatMap(([kind, p]) => (Array.isArray(p) ? p.map((x, i) => [`${kind} ${i + 1}`, x]) : [[kind, p]]))
-                        .map(([label, p]) => `<button data-file="${esc(p)}" class="text-xs text-orange-600 underline mr-3">${esc(label)}</button>`)
-                        .join('') || '<span class="text-xs text-slate-400">No documents uploaded here</span>';
-
-                    const card = document.createElement('div');
-                    card.className = "p-4 border border-slate-100 bg-slate-50 rounded-xl shadow-sm space-y-2";
-                    card.innerHTML = `
-                        <div class="flex justify-between items-start">
-                            <span class="text-xs font-bold uppercase bg-slate-900 text-white px-2 py-0.5 rounded">${esc(data.vehicleType)}</span>
-                            <span class="text-xs text-emerald-600 font-semibold">${esc(data.status)}</span>
-                        </div>
-                        <p class="text-base font-bold text-slate-800">${esc(data.name)}</p>
-                        <p class="text-sm text-slate-600">🚚 Vehicle: ${esc(data.vehicleModel)}</p>
-                        <p class="text-xs text-slate-500">${data.email ? `✉️ Email: ${esc(data.email)} | ` : ''}📞 Tel: ${esc(data.phone)}</p>
-                        
-                        <!-- Payout Banking Details Box -->
-                        <div class="p-3 bg-white rounded-lg border border-slate-200 mt-2 space-y-1 text-xs">
-                            <p class="font-bold text-slate-700 uppercase tracking-wide text-[10px] text-orange-600">Payout Bank Details:</p>
-                            <p class="text-slate-600"><b>Bank:</b> ${esc(bank.bankName)} (${esc(bank.accountType)})</p>
-                            <p class="text-slate-600"><b>Holder:</b> ${esc(bank.accountHolder)}</p>
-                            <p class="text-slate-600 font-mono"><b>Acc No:</b> ${esc(bank.accountNumber)} | <b>Branch:</b> ${esc(bank.branchCode)}</p>
-                        </div>
-
-                        ${data.review ? '' : `<div class="pt-1">${docLinks}</div>`}
-                        <div data-box data-id="${esc(data.id)}" data-name="${esc(data.name)}" class="pt-2 border-t border-slate-200">${driverBox(data)}</div>
-                    `;
+                    const card = document.createElement('details');
+                    card.className = 'border border-slate-200 bg-slate-50 rounded-xl';
+                    card.dataset.find = `${data.name || ''} ${driverPhone(data)}`.toLowerCase().replace(/\s+/g, ' ');
+                    try { card.innerHTML = driverCard(data); } catch (err) {
+                        // One damaged record must not hide the other drivers
+                        console.error(data.id, err);
+                        card.innerHTML = `<summary class="p-4 font-bold">${esc(data.name)}, ${esc(driverPhone(data))}</summary><p class="px-4 pb-4 text-sm text-red-700">This driver's details could not be shown.</p>`;
+                    }
                     driversContainer.appendChild(card);
                 });
                 document.getElementById('driverCount').innerText = `${dCount} Registered`;
