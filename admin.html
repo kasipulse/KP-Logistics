@@ -42,6 +42,24 @@
     <!-- Main Container (Hidden until authenticated) -->
     <main id="adminContent" class="max-w-7xl mx-auto mt-8 p-6 grid grid-cols-1 md:grid-cols-2 gap-8 hidden">
         
+        <!-- Pay drivers -->
+        <section class="bg-white p-6 rounded-2xl shadow-xl border border-slate-200 md:col-span-2">
+            <h2 class="text-xl font-bold text-slate-800">Pay Drivers</h2>
+            <p id="payIntro" class="text-sm text-slate-600 mt-1 mb-4"></p>
+            <div id="payList" class="space-y-4"></div>
+            <button id="payCsv" class="hidden mt-4 bg-white border border-slate-300 text-sm font-bold px-4 py-2.5 rounded-lg">Download the list</button>
+            <details class="mt-5"><summary class="text-sm font-bold cursor-pointer py-2">Past payouts</summary><div id="payHistory" class="space-y-2 mt-2"></div></details>
+        </section>
+
+        <!-- Driver tickets -->
+        <section class="bg-white p-6 rounded-2xl shadow-xl border border-slate-200 md:col-span-2">
+            <h2 class="text-xl font-bold mb-4 text-slate-800 flex items-center justify-between">
+                <span>Driver Tickets</span>
+                <span id="ticketCount" class="text-xs bg-orange-100 text-orange-700 px-2.5 py-1 rounded-full font-semibold">0 open</span>
+            </h2>
+            <div id="ticketsList" class="space-y-4 max-h-[500px] overflow-y-auto pr-2"></div>
+        </section>
+
         <!-- Live Bookings Section -->
         <section class="bg-white p-6 rounded-2xl shadow-xl border border-slate-200">
             <h2 class="text-xl font-bold mb-4 text-slate-800 flex items-center justify-between">
@@ -87,8 +105,10 @@
         // Customers and drivers type this text, so it must never run as code here.
         const esc = (v) => String(v || 'N/A').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-        async function adminGet(path) {
-            const r = await fetch(path, { headers: { Authorization: 'Bearer ' + await auth.currentUser.getIdToken() } });
+        async function adminGet(path, body) {
+            const headers = { Authorization: 'Bearer ' + await auth.currentUser.getIdToken() };
+            if (body) headers['Content-Type'] = 'application/json';
+            const r = await fetch(path, { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body) });
             const data = await r.json().catch(() => ({}));
             if (!r.ok) throw Object.assign(new Error(data.error || 'Request failed'), { status: r.status });
             return data;
@@ -106,10 +126,138 @@
                 const data = await adminGet('/api/admin/overview');
                 document.getElementById('adminLogin').classList.add('hidden');
                 document.getElementById('adminContent').classList.remove('hidden');
+                tickets = data.tickets;
+                showTickets();
                 showAdminData(data);
+                loadPay().catch((e) => { document.getElementById('payIntro').textContent = e.message; });
             } catch (e) {
                 document.getElementById('adminLoginMsg').textContent = e.message;
                 if (e.status === 403) signOut(auth);
+            }
+        });
+
+        // ---- Pay drivers. This page keeps the record; the money is sent from your banking app. ----
+        let pay = { drivers: [], history: [] };
+        const R = (c) => 'R ' + (c / 100).toFixed(2);
+        const niceDay = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' });
+        const tripRow = (t) => `<li class="flex flex-wrap justify-between items-center gap-x-3 py-1.5 border-t border-slate-200">
+            <span>${esc(t.day)} to ${esc(t.dropoff)}</span><span class="font-bold">${R(t.amountCents)} <button data-pay="notowed" data-ref="${esc(t.ref)}" class="ml-2 py-2 font-normal text-red-700 underline">Not owed</button></span></li>`;
+        const copyLine = (label, value) => `<p class="flex justify-between items-center gap-3"><span class="text-slate-500">${label}</span><span class="font-bold break-all text-right">${esc(value)}${value ? ` <button data-pay="copy" data-copy="${esc(value)}" class="ml-1 px-2 py-1.5 border border-slate-300 rounded font-normal text-xs">Copy</button>` : ''}</span></p>`;
+        async function loadPay() {
+            pay = await adminGet('/api/admin/payouts');
+            const due = pay.drivers.filter((d) => d.dueCents > 0);
+            document.getElementById('payIntro').textContent = `Trips finished by ${niceDay(pay.until)} can be paid now. Total: ${R(due.reduce((n, d) => n + d.dueCents, 0))} to ${due.length} driver${due.length === 1 ? '' : 's'}.`;
+            document.getElementById('payCsv').classList.toggle('hidden', !due.some((d) => d.bankVerified));
+            document.getElementById('payList').innerHTML = pay.drivers.map((d) => `
+                <div data-driver="${esc(d.driverId)}" class="p-4 border border-slate-200 bg-slate-50 rounded-xl text-sm space-y-2">
+                    <div class="flex justify-between gap-3"><b class="text-base">${esc(d.name)}</b><b class="text-base whitespace-nowrap">${R(d.dueCents)}</b></div>
+                    ${d.dueCents ? `
+                    ${d.bankVerified ? '' : '<p class="font-bold text-red-700">Do not pay yet. Check and approve the bank details below first.</p>'}
+                    <div class="bg-white border border-slate-200 rounded-lg p-3 space-y-1">
+                        ${copyLine('Bank', d.bank.bankName)}${copyLine('Account holder', d.bank.accountHolder)}${copyLine('Account number', d.bank.accountNumber)}${copyLine('Branch code', d.bank.branchCode)}${copyLine('Type', d.bank.accountType)}${copyLine('Amount', (d.dueCents / 100).toFixed(2))}
+                    </div>
+                    <button data-pay="paid" ${d.bankVerified ? '' : 'disabled'} class="w-full bg-emerald-700 text-white font-bold py-3 rounded-lg disabled:opacity-40">I have sent ${R(d.dueCents)}. Mark as paid</button>` : ''}
+                    ${d.laterCents ? `<p class="text-slate-600">${R(d.laterCents)} more is for later trips, on the next payday.</p>` : ''}
+                    <details><summary class="cursor-pointer py-1 font-semibold">See the ${d.due.length + d.later.length} trip${d.due.length + d.later.length === 1 ? '' : 's'}</summary><ul>${[...d.due, ...d.later].map(tripRow).join('')}</ul></details>
+                </div>`).join('') || '<p class="text-sm text-slate-500">Nobody is owed money right now.</p>';
+            document.getElementById('payHistory').innerHTML = pay.history.map((p) => `
+                <div class="flex flex-wrap justify-between items-center gap-2 text-sm border-t border-slate-200 py-2 ${p.status === 'paid' ? '' : 'line-through text-slate-400'}">
+                    <span>${p.paidAt ? new Date(p.paidAt.seconds * 1000).toLocaleDateString('en-ZA') : ''} ${esc(p.driverName)}, account ending ${esc(p.bankLast4)}, ${esc(p.id)}</span>
+                    <span class="font-bold">${R(p.amountCents)} ${p.status === 'paid' ? `<button data-pay="undo" data-id="${esc(p.id)}" class="ml-2 py-2 font-normal text-red-700 underline">Undo</button>` : 'undone'}</span>
+                </div>`).join('') || '<p class="text-sm text-slate-500">No payouts yet.</p>';
+        }
+        document.getElementById('adminContent').addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-pay]');
+            if (!b) return;
+            const d = pay.drivers.find((x) => x.driverId === b.closest('[data-driver]')?.dataset.driver);
+            let path, body;
+            if (b.dataset.pay === 'copy') {
+                try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch (err) { alert('Could not copy. Press and hold the number instead.'); }
+                return;
+            }
+            if (b.dataset.pay === 'paid') {
+                if (!confirm(`Have you already sent ${R(d.dueCents)} to ${d.name} from your bank? This only records it, and sends the driver an SMS.`)) return;
+                path = 'paid'; body = { driverId: d.driverId, refs: d.due.map((t) => t.ref), amountCents: d.dueCents };
+            } else if (b.dataset.pay === 'undo') {
+                if (!confirm('Put this money back in the driver\'s wallet? Only do this if you did not send it.')) return;
+                path = 'undo'; body = { id: b.dataset.id };
+            } else {
+                const reason = prompt('Why is this trip not owed? The driver will see this.', 'Test trip');
+                if (!reason) return;
+                path = 'not-owed'; body = { ref: b.dataset.ref, reason };
+            }
+            b.disabled = true;
+            try { await adminGet('/api/admin/payouts/' + path, body); } catch (err) { alert(err.message); }
+            await loadPay().catch((err) => alert(err.message));
+        });
+        document.getElementById('payCsv').addEventListener('click', () => {
+            // A leading = + - or @ would run as a formula in a spreadsheet
+            const cell = (v) => `"${String(v ?? '').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+            const rows = [['Name', 'Bank', 'Account holder', 'Account number', 'Branch code', 'Account type', 'Amount', 'Reference']];
+            pay.drivers.filter((d) => d.dueCents && d.bankVerified).forEach((d) => rows.push([d.name, d.bank.bankName, d.bank.accountHolder, d.bank.accountNumber, d.bank.branchCode, d.bank.accountType, (d.dueCents / 100).toFixed(2), 'KP LOGISTICS']));
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
+            a.download = `KP payouts ${pay.until}.csv`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        });
+
+        let tickets = [];
+        const TOPICS = { payment: 'Pay or wallet', customer: 'Customer', damage: 'Damaged or missing goods', vehicle: 'Vehicle', app: 'App', other: 'Other' };
+        function showTickets() {
+            const open = tickets.filter((t) => t.status === 'open');
+            document.getElementById('ticketCount').textContent = `${open.length} open`;
+            document.getElementById('ticketsList').innerHTML = [...open, ...tickets.filter((t) => t.status !== 'open')].map((t) => `
+                <div data-ticket="${esc(t.id)}" class="p-4 border border-slate-200 bg-slate-50 rounded-xl space-y-2 ${t.status === 'open' ? '' : 'opacity-70'}">
+                    <div class="flex justify-between gap-3 text-sm"><b>${esc(TOPICS[t.category])}</b><span class="whitespace-nowrap">${t.status === 'open' ? (t.reply ? 'Answered, still open' : 'Needs a reply') : 'Closed'}</span></div>
+                    <p class="text-xs text-slate-500">${esc(t.id)} | ${esc(t.driverName)} | ${esc(t.driverPhone)}${t.ref ? ` | Trip ${esc(t.ref)}` : ''} | ${t.createdAt ? new Date(t.createdAt.seconds * 1000).toLocaleString('en-ZA') : ''}</p>
+                    <p class="text-sm text-slate-800 whitespace-pre-line break-words">${esc(t.message)}</p>
+                    <textarea rows="2" maxlength="1000" aria-label="Reply to ${esc(t.id)}" placeholder="Your reply" class="w-full p-3 text-base border border-slate-300 rounded-lg">${t.reply ? esc(t.reply) : ''}</textarea>
+                    <div class="flex gap-2">
+                        <button data-do="open" class="bg-orange-600 text-white text-sm font-bold px-4 py-2.5 rounded-lg">${t.status === 'open' ? 'Send reply' : 'Open again'}</button>
+                        ${t.status === 'open' ? '<button data-do="closed" class="bg-white border border-slate-300 text-sm font-bold px-4 py-2.5 rounded-lg">Close ticket</button>' : ''}
+                    </div>
+                </div>`).join('') || '<p class="text-sm text-slate-500">No tickets yet.</p>';
+        }
+        document.getElementById('ticketsList').addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-do]');
+            if (!b) return;
+            const card = b.closest('[data-ticket]');
+            const old = tickets.find((t) => t.id === card.dataset.ticket);
+            const reply = card.querySelector('textarea').value.trim();
+            if (b.dataset.do === 'open' && old.status === 'open' && (!reply || reply === old.reply)) return alert('Please write a new reply first.');
+            b.disabled = true;
+            try {
+                const { ticket } = await adminGet('/api/admin/ticket', { id: old.id, status: b.dataset.do, reply });
+                tickets = tickets.map((t) => (t.id === ticket.id ? ticket : t));
+                showTickets();
+            } catch (err) { b.disabled = false; alert(err.message); }
+        });
+
+        const CHECKS = [['id', 'saIdVerified', 'ID'], ['license', 'licenseVerified', 'Licence'], ['bank', 'bankVerified', 'Bank']];
+        const verifyBox = (d) => `
+            <p class="text-xs font-bold ${d.ready ? 'text-emerald-700' : 'text-red-600'}">${d.ready ? 'Can take trips' : 'Cannot take trips yet. Needs licence, bank, profile photo and number plate.'}</p>
+            <div class="flex flex-wrap gap-2 mt-2">${CHECKS.map(([check, field, label]) => `
+                <button data-verify="${check}" data-id="${esc(d.id)}" data-name="${esc(d.name)}" data-label="${label}" data-on="${d[field] ? 1 : ''}"
+                    class="px-3 py-2.5 rounded-lg text-xs font-bold border ${d[field] ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-300 text-slate-700'}">${d[field] ? `${label} approved ✓` : `Approve ${label === 'ID' ? 'ID' : label.toLowerCase()}`}</button>`).join('')}</div>
+            <p class="text-xs text-slate-500 mt-1">Profile photo: ${d.photoUrl ? 'added' : 'missing'} | Plate: ${d.vehiclePlate || d.plate ? esc(d.vehiclePlate || d.plate) : 'missing'}</p>`;
+
+        document.getElementById('driversList').addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-verify]');
+            if (!b) return;
+            const approved = !b.dataset.on;
+            const ask = approved
+                ? `Have you checked the ${b.dataset.label} details of ${b.dataset.name}?`
+                : `Take back the ${b.dataset.label} approval of ${b.dataset.name}?`;
+            if (!confirm(ask)) return;
+            b.disabled = true;
+            try {
+                const { driver } = await adminGet('/api/admin/verify', { driverId: b.dataset.id, check: b.dataset.verify, approved });
+                b.closest('[data-box]').innerHTML = verifyBox(driver);
+                loadPay().catch(() => {});
+            } catch (err) {
+                b.disabled = false;
+                alert(err.message);
             }
         });
 
@@ -201,6 +349,7 @@
                         </div>
 
                         <div class="pt-1">${docLinks}</div>
+                        <div data-box class="pt-2 border-t border-slate-200">${verifyBox(data)}</div>
                     `;
                     driversContainer.appendChild(card);
                 });

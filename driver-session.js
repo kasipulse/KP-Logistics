@@ -57,3 +57,8 @@ export async function shrinkPhoto(file, maxWidth = 800) {
     URL.revokeObjectURL(url);
   }
 }
+
+export const TICKET_TYPES = [
+  ['payment', 'My pay or wallet'], ['customer', 'The customer'], ['damage', 'Damaged or missing goods'],
+  ['vehicle', 'Breakdown or vehicle'], ['app', 'The app is not working'], ['other', 'Something else']
+];

@@ -186,13 +186,28 @@
       </div>
     </div>
 
+    <!-- Help and wallet. The form is on this page so location sharing keeps running. -->
+    <div class="bg-slate-800/80 rounded-2xl border border-slate-700 p-4 space-y-3">
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btnReport" type="button" class="bg-slate-700 text-white font-bold py-3 rounded-xl text-sm"><i class="fa-solid fa-headset mr-1"></i> Report a problem</button>
+        <a id="walletLink" href="driver-wallet.html" class="bg-slate-700 text-white font-bold py-3 rounded-xl text-sm text-center"><i class="fa-solid fa-wallet mr-1"></i> My wallet</a>
+      </div>
+      <form id="reportForm" class="hidden space-y-2">
+        <select id="reportType" aria-label="What is it about?" class="w-full bg-slate-900 border border-slate-600 rounded-xl p-3 text-base text-white"></select>
+        <textarea id="reportText" rows="3" maxlength="1000" aria-label="What happened?" placeholder="What happened?" class="w-full bg-slate-900 border border-slate-600 rounded-xl p-3 text-base text-white placeholder-slate-400"></textarea>
+        <button id="reportSend" class="w-full bg-orange-600 text-white font-black py-3 rounded-xl text-sm disabled:opacity-50">Send to KP Logistics</button>
+        <p class="text-xs text-slate-300">In danger or had an accident? Call 112 or 10111 first.</p>
+      </form>
+      <p id="reportMsg" role="status" class="hidden text-sm font-semibold text-slate-100"></p>
+    </div>
+
     <p id="footHint" class="text-[10px] text-slate-500 text-center pt-2">The customer sees every step live.</p>
 
     <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-950 border border-slate-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl z-50 max-w-[90vw] text-center"></div>
   </main>
 
   <script type="module">
-    import { onDriver, isLoggedIn, apiPost } from "./driver-session.js";
+    import { onDriver, isLoggedIn, apiPost, TICKET_TYPES } from "./driver-session.js";
 
     const $ = (id) => document.getElementById(id);
     const params = new URLSearchParams(location.search);
@@ -530,6 +545,24 @@
     }
     let tripTimer = null;
     function stopTrip() { clearInterval(tripTimer); tripTimer = null; }
+    $('reportType').innerHTML = TICKET_TYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
+    $('btnReport').addEventListener('click', () => $('reportForm').classList.toggle('hidden'));
+    $('walletLink').addEventListener('click', (e) => {
+      if (sharing && !confirm('The customer stops seeing your location while you are off this page. Open your wallet?')) e.preventDefault();
+    });
+    $('reportForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const say = (msg) => { $('reportMsg').textContent = msg; $('reportMsg').classList.remove('hidden'); };
+      $('reportSend').disabled = true;
+      try {
+        const { id } = await apiPost('/api/driver/ticket', { category: $('reportType').value, message: $('reportText').value, ref, token });
+        $('reportText').value = '';
+        $('reportForm').classList.add('hidden');
+        say(`Sent. Your ticket number is ${id}. You will see our reply in My wallet, under Help.`);
+      } catch (err) { say(err.message); }
+      $('reportSend').disabled = false;
+    });
+
     function startTrip() {
       stopTrip();
       tripTimer = setInterval(() => { if (!document.hidden) loadTrip(); }, 5000);

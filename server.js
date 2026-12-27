@@ -5,6 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
 const admin = require('firebase-admin');
+const { whyNotReady, dayKey } = require('./lib/driver');
 const { splitFare, calcReturnFare } = require('./lib/fare');
 const registerApi = require('./routes/api');
 
@@ -213,8 +214,12 @@ async function finalizeTrip(ref) {
     });
 
     if (driverRef && driverSnap && driverSnap.exists) {
+      const d = driverSnap.data();
+      const today = dayKey();
       tx.update(driverRef, {
-        status: 'online',
+        status: whyNotReady(d) ? 'offline' : 'online',
+        earnedDay: today,
+        earnedToday: Math.round(((d.earnedDay === today ? d.earnedToday || 0 : 0) + driverCredit) * 100) / 100,
         walletBalance: admin.firestore.FieldValue.increment(driverCredit),
         totalTrips: admin.firestore.FieldValue.increment(1),
       });
@@ -419,7 +424,7 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
         if (!driversSnap.empty) {
           driversSnap.forEach(doc => {
             const d = doc.data();
-            if (!assignedDriver) assignedDriver = { id: doc.id, ...d };
+            if (!assignedDriver && !whyNotReady(d)) assignedDriver = { id: doc.id, ...d };
           });
         }
 
@@ -602,7 +607,7 @@ app.post('/api/driver/action', async (req, res) => {
         simple.stamps.forEach((f) => { patch[f] = now; });
         if (action === 'accept') {
           if (!driver) throw httpErr(401, 'Driver account not found.');
-          if (!driver.licenseVerified || !driver.bankVerified) throw httpErr(403, 'Your documents must be verified before you can accept trips.');
+          if (whyNotReady(driver)) throw httpErr(403, whyNotReady(driver));
           if (driver.status === 'busy') throw httpErr(409, 'Please finish your current trip first.');
           if (driver.vehicleType !== b.vehicleType) throw httpErr(403, 'This trip needs a different vehicle type.');
           Object.assign(patch, driverOnBooking(acceptingId, driver));
