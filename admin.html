@@ -242,6 +242,80 @@
                     class="px-3 py-2.5 rounded-lg text-xs font-bold border ${d[field] ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-slate-300 text-slate-700'}">${d[field] ? `${label} approved ✓` : `Approve ${label === 'ID' ? 'ID' : label.toLowerCase()}`}</button>`).join('')}</div>
             <p class="text-xs text-slate-500 mt-1">Profile photo: ${d.photoUrl ? 'added' : 'missing'} | Plate: ${d.vehiclePlate || d.plate ? esc(d.vehiclePlate || d.plate) : 'missing'}</p>`;
 
+        // ---- Drivers from the new sign-up: check each item they send ----
+        const FILE_NAMES = { profile: 'Photo', id: 'ID', license: 'Licence', vfront: 'Front', vback: 'Back', vload: 'Loading area', disc: 'Disc', owner: 'Owner letter', roadworthy: 'Report', bank: 'Bank letter' };
+        const REVIEW = [
+            ['photo', 'Profile photo', ['profile'], () => 'Compare the face with the ID photo.'],
+            ['id', 'SA ID', ['id'], (d) => `ID number: ${esc(d.saId)}`],
+            ['license', "Driver's licence", ['license'], (d) => `Expires: ${esc(d.licenseExpiry)}`],
+            ['vehicle', 'Vehicle and disc', ['vfront', 'vback', 'vload', 'disc', 'owner'], (d) => `${esc(d.vehiclePlate)}, ${esc(d.vehicleModel)}. Disc expires: ${esc(d.discExpiry)}. ${d.ownsVehicle === false ? 'Belongs to someone else: check the letter.' : 'In the driver\'s name.'}`],
+            ['roadworthy', 'Roadworthy report', ['roadworthy'], (d) => `${esc(d.roadworthyStation)}, tested ${esc(d.roadworthyDate)}. Phone the station to confirm.`],
+            ['criminal', 'Criminal record check', [], () => 'The driver agreed. Run the check, then approve.'],
+            ['contact', 'Emergency contact', [], (d) => `${esc(d.emergencyName)}, ${esc(d.emergencyPhone)}. Insurance: ${esc({ business: 'business use', private: 'private use only', none: 'none' }[d.insurance])}.`],
+        ];
+        const REVIEW_STATUS = { todo: ['Waiting for driver', 'text-slate-500'], sent: ['Check this', 'text-orange-700'], ok: ['Approved', 'text-emerald-700'], redo: ['Sent back', 'text-red-700'] };
+        const smallBtn = 'px-3 py-2.5 rounded-lg text-xs font-bold border';
+        const fileBtn = (d, kind) => (d.files?.[kind] ? `<button data-file="${esc(d.files[kind])}" class="${smallBtn} bg-white border-slate-300 text-slate-700">${FILE_NAMES[kind]}</button>` : '');
+        const reviewBox = (d) => {
+            const a = d.application, r = d.review, first = String(d.name || '').split(' ')[0];
+            const when = (t) => new Date(t.seconds * 1000).toLocaleDateString('en-ZA');
+            if (r.rejected) {
+                const due = a.deleteBy && a.deleteBy.seconds * 1000 < Date.now();
+                return `<p class="text-sm font-bold text-red-700">Not approved: ${esc(a.rejectReason)}</p>
+                    ${a.documentsDeletedAt ? `<p class="text-xs text-slate-600 mt-1">Documents deleted on ${when(a.documentsDeletedAt)}.</p>`
+                    : `<p class="text-xs mt-1 ${due ? 'font-bold text-red-700' : 'text-slate-600'}">${due ? 'Overdue: delete' : 'Delete'} their documents by ${when(a.deleteBy)}.</p><button data-review="delete" class="${smallBtn} mt-2 bg-white border-red-300 text-red-700">Delete documents</button>`}`;
+            }
+            const left = REVIEW.filter(([t]) => ['todo', 'redo'].includes(r.tasks[t].status)).length;
+            const intl = '27' + String(d.phone || '').replace(/\D/g, '').replace(/^(27|0)/, '');
+            const nudge = left && d.consents?.whatsappReminders ? `<a class="${smallBtn} inline-block bg-emerald-700 border-emerald-700 text-white" target="_blank" href="https://wa.me/${intl}?text=${encodeURIComponent(`Hi ${first}, you have ${left} item${left === 1 ? '' : 's'} left on your KP Logistics checklist: https://kplogistics.online/driver-checklist.html`)}">WhatsApp reminder</a>` : '';
+            return `<p class="text-xs font-bold ${d.ready ? 'text-emerald-700' : 'text-slate-700'}">${d.ready ? 'Can take trips' : 'Cannot take trips: ' + esc(d.whyNotReady)}${r.foundingNumber ? ` | Founding driver ${r.foundingNumber}` : ''}</p>
+                ${(d.totalTrips || 0) >= 10 && !a.testRefundedAt ? `<div class="mt-2 p-3 bg-orange-50 border border-orange-200 rounded-lg text-xs"><b>10 trips done.</b> Refund their roadworthy test and record check if they paid for them. <button data-review="refunded" class="${smallBtn} mt-2 bg-white border-slate-300 block">Mark as settled</button></div>` : ''}
+                ${REVIEW.map(([t, label, kinds, detail]) => {
+                    const { status, note } = r.tasks[t];
+                    return `<div data-task="${t}" data-label="${esc(label)}" class="py-3 border-b border-slate-200">
+                        <div class="flex justify-between gap-3 text-sm"><b>${label}</b><span class="text-xs font-bold ${REVIEW_STATUS[status][1]}">${REVIEW_STATUS[status][0]}</span></div>
+                        ${status === 'todo' ? '' : `<p class="text-xs text-slate-600 mt-1">${detail(d)}</p>`}
+                        ${status === 'redo' ? `<p class="text-xs text-red-700 mt-1">You said: ${esc(note)}</p>` : ''}
+                        <div class="flex flex-wrap gap-2 mt-2">${t === 'photo' && /^https:/.test(d.photoUrl || '') ? `<a href="${esc(d.photoUrl)}" target="_blank" rel="noopener"><img src="${esc(d.photoUrl)}" alt="Profile photo" class="w-20 h-20 object-cover rounded-lg border border-slate-300"></a>` : ''}${kinds.map((k) => fileBtn(d, k)).join('')}
+                        ${status === 'sent' ? `<button data-review="ok" class="${smallBtn} bg-emerald-700 border-emerald-700 text-white">Approve</button>` : ''}
+                        ${['sent', 'ok'].includes(status) ? `<button data-review="redo" class="${smallBtn} bg-white border-red-300 text-red-700">Send back</button>` : ''}</div></div>`;
+                }).join('')}
+                <div class="py-3"><div class="flex justify-between gap-3 text-sm"><b>Bank details</b><span class="text-xs font-bold ${d.bankVerified ? 'text-emerald-700' : 'text-slate-500'}">${d.bankVerified ? 'Approved' : r.bankSent ? 'Check this' : 'Waiting for driver'}</span></div>
+                    <div class="flex flex-wrap gap-2 mt-2">${fileBtn(d, 'bank')}${r.bankSent ? `<button data-verify="bank" data-id="${esc(d.id)}" data-name="${esc(d.name)}" data-label="Bank" data-on="${d.bankVerified ? 1 : ''}" class="${smallBtn} bg-white border-slate-300 text-slate-700">${d.bankVerified ? 'Take back approval' : 'Approve bank'}</button>` : ''}</div></div>
+                <div class="flex flex-wrap gap-2">${nudge}<button data-review="reject" class="${smallBtn} bg-white border-red-300 text-red-700">Reject driver</button></div>`;
+        };
+        const driverBox = (d) => (d.review ? reviewBox(d) : verifyBox(d));
+
+        document.getElementById('driversList').addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-review]');
+            if (!b) return;
+            const box = b.closest('[data-box]'), { id, name } = box.dataset, { task, label } = b.closest('[data-task]')?.dataset || {}, what = b.dataset.review;
+            let path = '/api/admin/application', body = { driverId: id };
+            if (what === 'ok') {
+                if (!confirm(`Have you checked this for ${name}: ${label}?`)) return;
+                Object.assign(body, { task, decision: 'ok' });
+            } else if (what === 'redo') {
+                const note = prompt(`What must ${name} fix? They get this by SMS.`);
+                if (!note) return;
+                Object.assign(body, { task, decision: 'redo', note });
+            } else if (what === 'reject') {
+                const reason = prompt(`Why are you rejecting ${name}? They get this by SMS.`);
+                if (!reason) return;
+                path += '/reject'; body.reason = reason;
+            } else if (what === 'refunded') {
+                if (!confirm(`Have you refunded ${name}, or do they have nothing to claim?`)) return;
+                path += '/refunded';
+            } else {
+                if (!confirm(`Permanently delete all documents and personal details of ${name}? This cannot be undone.`)) return;
+                path += '/delete-documents';
+            }
+            b.disabled = true;
+            try {
+                const { driver } = await adminGet(path, body);
+                box.innerHTML = driverBox(driver);
+            } catch (err) { b.disabled = false; alert(err.message); }
+        });
+
         document.getElementById('driversList').addEventListener('click', async (e) => {
             const b = e.target.closest('[data-verify]');
             if (!b) return;
@@ -253,7 +327,7 @@
             b.disabled = true;
             try {
                 const { driver } = await adminGet('/api/admin/verify', { driverId: b.dataset.id, check: b.dataset.verify, approved });
-                b.closest('[data-box]').innerHTML = verifyBox(driver);
+                b.closest('[data-box]').innerHTML = driverBox(driver);
                 loadPay().catch(() => {});
             } catch (err) {
                 b.disabled = false;
@@ -338,7 +412,7 @@
                         </div>
                         <p class="text-base font-bold text-slate-800">${esc(data.name)}</p>
                         <p class="text-sm text-slate-600">🚚 Vehicle: ${esc(data.vehicleModel)}</p>
-                        <p class="text-xs text-slate-500">✉️ Email: ${esc(data.email)} | 📞 Tel: ${esc(data.phone)}</p>
+                        <p class="text-xs text-slate-500">${data.email ? `✉️ Email: ${esc(data.email)} | ` : ''}📞 Tel: ${esc(data.phone)}</p>
                         
                         <!-- Payout Banking Details Box -->
                         <div class="p-3 bg-white rounded-lg border border-slate-200 mt-2 space-y-1 text-xs">
@@ -348,8 +422,8 @@
                             <p class="text-slate-600 font-mono"><b>Acc No:</b> ${esc(bank.accountNumber)} | <b>Branch:</b> ${esc(bank.branchCode)}</p>
                         </div>
 
-                        <div class="pt-1">${docLinks}</div>
-                        <div data-box class="pt-2 border-t border-slate-200">${verifyBox(data)}</div>
+                        ${data.review ? '' : `<div class="pt-1">${docLinks}</div>`}
+                        <div data-box data-id="${esc(data.id)}" data-name="${esc(data.name)}" class="pt-2 border-t border-slate-200">${driverBox(data)}</div>
                     `;
                     driversContainer.appendChild(card);
                 });

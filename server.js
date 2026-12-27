@@ -5,7 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
 const admin = require('firebase-admin');
-const { whyNotReady, dayKey } = require('./lib/driver');
+const { whyNotReady, dayKey, firstName } = require('./lib/driver');
 const { splitFare, calcReturnFare } = require('./lib/fare');
 const registerApi = require('./routes/api');
 
@@ -452,7 +452,7 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
           `KP-Logistics: Paid! Ref: ${bookingRef}. ` +
           `From: ${booking.pickup} To: ${booking.dropoff} ` +
           `(${booking.vehicleType}). Fare: ${booking.estimatedFare}. ` +
-          `${assignedDriver ? `Driver ${assignedDriver.name} assigned. ` : 'Assigning driver shortly. '}` +
+          `${assignedDriver ? `Driver ${firstName(assignedDriver.name)} assigned. ` : 'Assigning driver shortly. '}` +
           `Track: kplogistics.online/track.html?ref=${bookingId}`;
 
         const driverMsg =
@@ -522,7 +522,7 @@ app.use(express.json({ limit: '100kb' }));
 // 2. Serve static frontend assets (with security filter)
 // ─────────────────────────────────────────────────────────────
 // Only files on this list are public. Everything else in this folder (server code, keys) is never served.
-const PUBLIC_FILE = /^\/(?:[a-z0-9-]+\.(?:html|png|jpg|jpeg|webp|svg|ico|css)|app\.js|driver-session\.js|manifest\.json|robots\.txt|llms\.txt|sitemap\.xml|BingSiteAuth\.xml)$/;
+const PUBLIC_FILE = /^\/(?:[a-z0-9-]+\.(?:html|png|jpg|jpeg|webp|svg|ico|css)|app\.js|driver-session\.js|driver-apply\.js|manifest\.json|robots\.txt|llms\.txt|sitemap\.xml|BingSiteAuth\.xml)$/;
 const PUBLIC_DIR = express.static(__dirname, { dotfiles: 'ignore', index: false });
 
 app.use((req, res, next) => {
@@ -611,7 +611,7 @@ app.post('/api/driver/action', async (req, res) => {
           if (driver.status === 'busy') throw httpErr(409, 'Please finish your current trip first.');
           if (driver.vehicleType !== b.vehicleType) throw httpErr(403, 'This trip needs a different vehicle type.');
           Object.assign(patch, driverOnBooking(acceptingId, driver));
-          outcome.sms = `KP-Logistics: ${driver.name || 'Your driver'} is assigned to your trip. Track: kplogistics.online/track.html?ref=${bookingRef.id}`;
+          outcome.sms = `KP-Logistics: ${firstName(driver.name) || 'Your driver'} is assigned to your trip. Track: kplogistics.online/track.html?ref=${bookingRef.id}`;
         }
         if (!b.waitRule) patch.waitRule = rule;
         if (action === 'loaded') {

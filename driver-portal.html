@@ -142,8 +142,17 @@
       </div>
     </div>
 
+    <!-- Drivers from the new sign-up -->
+    <a id="checklistCard" href="driver-checklist.html" class="hidden bg-white rounded-3xl p-5 shadow-sm border border-slate-200/60 flex items-center justify-between">
+      <div>
+        <p class="text-sm font-bold text-slate-900">My documents and vehicle</p>
+        <p id="checklistText" class="text-xs text-slate-600 mt-0.5"></p>
+      </div>
+      <i class="fa-solid fa-chevron-right text-slate-400"></i>
+    </a>
+
     <!-- Profile & Verification Details -->
-    <details class="bg-white rounded-3xl shadow-sm border border-slate-200/60 overflow-hidden group" open>
+    <details id="oldProfile" class="bg-white rounded-3xl shadow-sm border border-slate-200/60 overflow-hidden group" open>
       <summary class="p-5 flex items-center justify-between cursor-pointer list-none">
         <div class="flex items-center space-x-3">
           <div class="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-slate-600">
@@ -181,9 +190,9 @@
           <div class="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-200">
             <div class="flex items-center space-x-2">
               <i id="icon-bank" class="fa-solid fa-circle-xmark text-red-400"></i>
-              <span class="text-xs font-bold text-slate-700">Bank Confirmation Letter</span>
+              <span class="text-xs font-bold text-slate-700">Bank details and letter</span>
             </div>
-            <button class="text-[10px] font-bold text-orange-600 uppercase" onclick="uploadDocument('bank')">Upload</button>
+            <a class="text-[10px] font-bold text-orange-600 uppercase" href="driver-checklist.html#bank">Add</a>
           </div>
         </div>
 
@@ -331,7 +340,7 @@
       // Opened from a trip link: go back to that trip
       const back = sessionStorage.getItem('kp_after_login');
       sessionStorage.removeItem('kp_after_login');
-      if (back && (back.startsWith(location.origin + '/driver-update.html?') || back.startsWith(location.origin + '/driver-wallet.html'))) { location.replace(back); return; }
+      if (back && (back.startsWith(location.origin + '/driver-update.html?') || back.startsWith(location.origin + '/driver-wallet.html') || back.startsWith(location.origin + '/driver-checklist.html'))) { location.replace(back); return; }
       loginModal.classList.add('hidden');
       refresh();
       refreshTimer = setInterval(() => { if (!document.hidden) refresh(); }, 10000);
@@ -377,7 +386,7 @@
         d.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7));
         return d.toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'short' });
       };
-      if (driverData.bankVerified && driverData.licenseVerified) {
+      if (driverData.bankVerified && (driverData.licenseVerified || driverData.newFlow)) {
         document.getElementById('payoutDate').textContent = nextFriday();
         document.getElementById('payoutBank').textContent = `${driverData.bankName || 'Bank'} (****${driverData.bankLast4 || ''})`;
         document.getElementById('payoutAmount').textContent = 'Trips done by Wednesday';
@@ -416,12 +425,16 @@
       if (driverData.licenseVerified) document.getElementById('icon-license').className = 'fa-solid fa-circle-check text-emerald-500';
       if (driverData.bankVerified) document.getElementById('icon-bank').className = 'fa-solid fa-circle-check text-emerald-500';
 
+      document.getElementById('checklistCard').classList.toggle('hidden', !driverData.newFlow);
+      document.getElementById('oldProfile').classList.toggle('hidden', !!driverData.newFlow);
+      document.getElementById('checklistText').textContent = driverData.whyNotReady || 'Everything is approved.';
+
       // Complete profile banner
       const missing = [];
       if (!driverData.photoUrl) missing.push("profile photo");
       if (!driverData.vehiclePlate && !driverData.plate) missing.push("vehicle plate");
       const banner = document.getElementById('completeProfileBanner');
-      if (missing.length > 0) {
+      if (missing.length > 0 && !driverData.newFlow) {
         banner.classList.remove('hidden');
         document.getElementById('completeProfileMsg').textContent =
           `Please upload your ${missing.join(" and ")} before going online.`;

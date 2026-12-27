@@ -3,6 +3,10 @@ const express = require('express');
 const { BASE_PRICES, WEIGHT_PREMIUMS, ZONES, MAX_HELPERS, has, calcBookingFare, fareConfig } = require('../lib/fare');
 const { whyNotReady, dayKey } = require('../lib/driver');
 const { nextPayday, payableUntil, cents, finishedDay, isOwed } = require('../lib/payout');
+const {
+  TASKS, TASK_OF_FILE, PILOT_VEHICLES, PRIVACY_VERSION, KEEP_REJECTED_DAYS, FOUNDING_DRIVERS,
+  readTask, missingFiles, taskStatus, allApproved, applicationView,
+} = require('../lib/application');
 const { hashSecret, verifySecret, clientIp, createLimiter } = require('../lib/security');
 const { trackView, tripView, driverView, adminDriverView, toPlain } = require('../lib/views');
 
@@ -19,7 +23,7 @@ const WEAK_PINS = new Set(['1234', '4321', '0123', '1212', '2580']);
 
 // kind -> where the file goes. Photos get a shareable link; documents stay private.
 const PHOTO_KINDS = { profile: 'photoUrl', vehicle: 'vehiclePhotoUrl' };
-const DOCUMENT_KINDS = ['id', 'license', 'bank', 'disc', 'pdp', 'vehicle360'];
+const DOCUMENT_KINDS = ['id', 'license', 'bank', 'disc', 'pdp', 'vehicle360', 'vfront', 'vback', 'vload', 'owner', 'roadworthy'];
 
 module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, sendSms, normalisePhone, storageBucket }) {
   const { FieldValue, Timestamp } = admin.firestore;
@@ -87,16 +91,53 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     if (typeof pin !== 'string' || !/^\d{4}$/.test(pin)) throw fail(400, 'Your PIN must be 4 digits.');
     if (WEAK_PINS.has(pin) || /^(\d)\1{3}$/.test(pin)) throw fail(400, 'That PIN is too easy to guess. Please choose another.');
   }
-  function validSaId(id) {
-    if (!/^\d{13}$/.test(id)) return false;
-    let sum = 0;
-    for (let i = 0; i < 13; i++) {
-      let n = Number(id[12 - i]);
-      if (i % 2) { n *= 2; if (n > 9) n -= 9; }
-      sum += n;
-    }
-    return sum % 10 === 0;
-  }
+  // Step 1: SMS a code, so we know the phone number is really theirs.
+  const signups = db.collection('signupCodes');
+  app.post('/api/driver/signup/code', route(async (req, res) => {
+    const ip = clientIp(req);
+    if (codeLimit.blocked(ip)) throw fail(429, 'Too many code requests. Please try again later.');
+    codeLimit.hit(ip);
+    const driverId = cleanPhone(req.body?.phone);
+    if (!driverId) throw fail(400, 'Please enter a valid South African cellphone number.');
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    const codeHash = await hashSecret(code);
+    const taken = await db.runTransaction(async (tx) => {
+      const driverSnap = await tx.get(drivers.doc(driverId));
+      const snap = await tx.get(signups.doc(driverId));
+      const recent = ((snap.exists && snap.data().codeTimes) || []).filter((t) => Date.now() - t < 3600 * 1000);
+      if (recent.length >= CODES_PER_HOUR) throw fail(429, 'We already sent this number 3 codes. Please try again in an hour.');
+      tx.set(signups.doc(driverId), { codeHash, codeExpires: Date.now() + CODE_TTL_MS, codeTries: 0, codeTimes: [...recent, Date.now()] });
+      return driverSnap.exists;
+    });
+    // The page says the same either way, so strangers cannot find out who drives for us.
+    const sent = await sendSms(driverId, taken
+      ? 'KP-Logistics: You already have a driver account. Log in at kplogistics.online/driver-portal.html'
+      : `KP-Logistics: Your sign-up code is ${code}. It expires in 10 minutes. Never share it.`, null, 'signup').catch(() => null);
+    if (sent && sent.success === false) throw fail(502, 'We could not send the SMS. Please try again in a minute.');
+    res.json({ ok: true });
+  }));
+
+  // Step 2: check the code and give back a ticket that is needed to create the account.
+  app.post('/api/driver/signup/check', route(async (req, res) => {
+    const driverId = cleanPhone(req.body?.phone);
+    const code = String(req.body?.code || '').trim();
+    const bad = () => fail(400, 'That code is wrong or has expired. Check the SMS, or ask for a new code.');
+    if (!driverId || !/^\d{6}$/.test(code)) throw bad();
+    const codeHash = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(signups.doc(driverId));
+      const s = snap.exists ? snap.data() : {};
+      if (!s.codeHash || s.codeExpires < Date.now() || s.codeTries >= CODE_MAX_TRIES) return null;
+      tx.update(signups.doc(driverId), { codeTries: s.codeTries + 1 });
+      return s.codeHash;
+    });
+    if (!codeHash || !(await verifySecret(code, codeHash))) throw bad();
+    if ((await drivers.doc(driverId).get()).exists) throw fail(409, 'This phone number already has an account. Please log in to the driver portal.');
+    const ticket = crypto.randomBytes(24).toString('hex');
+    await signups.doc(driverId).update({
+      codeHash: FieldValue.delete(), ticketHash: crypto.createHash('sha256').update(ticket).digest('hex'), ticketExpires: Date.now() + 2 * 3600 * 1000,
+    });
+    res.json({ ticket });
+  }));
 
   app.post('/api/driver/register', route(async (req, res) => {
     const ip = clientIp(req);
@@ -105,44 +146,72 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
 
     const b = req.body || {};
     const driverId = cleanPhone(b.phone);
-    const saId = text(b.saId, 13);
-    const profile = {
-      name: text(b.name, 80), email: text(b.email, 120), vehicleModel: text(b.vehicleModel, 80),
-      vehiclePlate: text(b.vehiclePlate, 15).toUpperCase(),
-    };
-    if (!driverId) throw fail(400, 'Please enter a valid South African mobile number.');
-    if (!validSaId(saId)) throw fail(400, 'Please enter a valid South African ID number.');
-    if (Object.values(profile).some((v) => !v)) throw fail(400, 'Please fill in all the required fields.');
-    if (!/^\S+@\S+\.\S+$/.test(profile.email)) throw fail(400, 'Please enter a valid email address.');
-    if (!has(BASE_PRICES, b.vehicleType)) throw fail(400, 'Please choose a vehicle type.');
-    if (!ZONES.includes(b.zone)) throw fail(400, 'Please choose an operating zone.');
+    const name = text(b.name, 80);
+    const vehiclePlate = text(b.vehiclePlate, 15).toUpperCase();
+    if (!driverId) throw fail(400, 'Please enter a valid South African cellphone number.');
+    if (!/\S+\s+\S+/.test(name)) throw fail(400, 'Please enter your name and surname.');
+    if (!ZONES.includes(b.zone)) throw fail(400, 'Please choose an area.');
+    if (!PILOT_VEHICLES.includes(b.vehicleType)) throw fail(400, 'Please choose your vehicle.');
+    if (vehiclePlate.length < 4) throw fail(400, 'Please enter your number plate.');
+    if (b.agree !== true) throw fail(400, 'Please read and accept the privacy notice.');
     checkNewPin(b.pin);
     const pinHash = await hashSecret(b.pin);
+    const ticketHash = crypto.createHash('sha256').update(String(b.ticket || '')).digest('hex');
 
     await db.runTransaction(async (tx) => {
+      const code = await tx.get(signups.doc(driverId));
       const existing = await tx.get(drivers.doc(driverId));
-      const sameId = await tx.get(drivers.where('saId', '==', saId).limit(1));
-      if (existing.exists) throw fail(409, 'This phone number is already registered. Please log in to the portal.');
-      if (!sameId.empty) throw fail(409, 'This South African ID is already linked to another account.');
+      const c = code.exists ? code.data() : {};
+      if (existing.exists) throw fail(409, 'This phone number already has an account. Please log in to the driver portal.');
+      if (!c.ticketHash || c.ticketHash !== ticketHash || c.ticketExpires < Date.now()) throw fail(403, 'Please confirm your phone number again.', 'CONFIRM_PHONE');
+      const now = Timestamp.now();
       tx.set(drivers.doc(driverId), {
-        ...profile,
-        phone: '0' + driverId.slice(2),
-        saId,
-        vehicleType: b.vehicleType,
-        fuelType: b.fuelType === 'diesel' ? 'diesel' : 'petrol',
-        zone: b.zone,
-        voucherCode: text(b.voucherCode, 40) || 'None Provided',
-        photoUrl: null,
-        vehiclePhotoUrl: null,
-        status: 'offline',
-        walletBalance: 0,
-        rating: 5.0,
-        totalTrips: 0,
-        createdAt: Timestamp.now(),
+        name, phone: '0' + driverId.slice(2), vehicleType: b.vehicleType, vehiclePlate, zone: b.zone,
+        photoUrl: null, vehiclePhotoUrl: null, status: 'offline', walletBalance: 0, rating: 5.0, totalTrips: 0, createdAt: now,
+        application: { tasks: {} },
+        consents: {
+          privacy: { version: PRIVACY_VERSION, at: now },
+          whatsappReminders: { agreed: b.whatsappReminders === true, at: now },
+          marketing: { agreed: b.marketing === true, at: now },
+        },
       });
-      tx.set(secrets.doc(driverId), { pinHash, failedCount: 0, createdAt: Timestamp.now() });
+      tx.set(secrets.doc(driverId), { pinHash, failedCount: 0, createdAt: now });
+      tx.update(signups.doc(driverId), { ticketHash: null, ticketExpires: 0 });
     });
     res.json({ customToken: await driverToken(driverId) });
+  }));
+
+  // ── The driver's checklist ─────────────────────────────────
+  app.get('/api/driver/application', route(async (req, res) => {
+    const snap = await drivers.doc(await requireDriver(req)).get();
+    if (!snap.exists) throw fail(401, 'Driver account not found.');
+    res.json(applicationView(snap.data()));
+  }));
+
+  app.post('/api/driver/application/:task', route(async (req, res) => {
+    const driverId = await requireDriver(req);
+    const { task } = req.params;
+    if (!has(TASKS, task)) throw fail(400, 'Unknown task.');
+    const fields = readTask(task, req.body);
+    const view = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(drivers.doc(driverId));
+      const sameId = fields.saId ? await tx.get(drivers.where('saId', '==', fields.saId).limit(2)) : null;
+      if (!snap.exists) throw fail(401, 'Driver account not found.');
+      const d = snap.data();
+      if (!d.application) throw fail(400, 'Your account does not use this checklist.');
+      if (d.application.rejectedAt) throw fail(403, 'Your application was not approved.');
+      if (sameId && sameId.docs.some((s) => s.id !== driverId)) throw fail(409, 'This ID number is already used by another account. Please contact us.');
+      const next = { ...d, ...fields };
+      const missing = missingFiles(task, next);
+      if (missing.length) throw fail(400, 'Please add all the photos first.');
+      const now = Timestamp.now();
+      const entry = { status: 'sent', sentAt: now };
+      const patch = { ...fields, [`application.tasks.${task}`]: entry };
+      if (task === 'criminal') patch['consents.criminalCheck'] = { agreed: true, at: now };
+      tx.update(drivers.doc(driverId), patch);
+      return applicationView({ ...next, application: { ...d.application, tasks: { ...d.application.tasks, [task]: entry } } });
+    });
+    res.json(view);
   }));
 
   app.post('/api/driver/login', route(async (req, res) => {
@@ -378,6 +447,7 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
       if (b.vehiclePlate !== undefined) {
         patch.vehiclePlate = text(b.vehiclePlate, 15).toUpperCase();
         if (!patch.vehiclePlate) throw fail(400, 'Please enter your vehicle plate.');
+        if (d.application) throw fail(400, 'Please change your number plate in your checklist, under Vehicle.');
       }
       if (b.bankingDetails !== undefined) {
         const k = b.bankingDetails || {};
@@ -391,7 +461,7 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
         patch.bankingDetails = bank;
         // New bank details must be checked again before money goes there.
         if (changed) patch.bankVerified = false;
-        if (d.status !== 'busy') patch.status = 'Profile Completed - Pending Review';
+        if (d.status !== 'busy' && !d.application) patch.status = 'Profile Completed - Pending Review';
       }
       if (!Object.keys(patch).length) throw fail(400, 'Nothing to save.');
       tx.update(drivers.doc(driverId), patch);
@@ -422,6 +492,9 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     const type = Buffer.isBuffer(req.body) ? detectType(req.body) : null;
     if (!type || (isPhoto && type[0] === 'application/pdf')) throw fail(400, isPhoto ? 'Please upload a photo.' : 'Please upload a photo or PDF.');
 
+    const before = await drivers.doc(driverId).get();
+    if (before.exists && before.data().application?.rejectedAt) throw fail(403, 'This application is closed.');
+
     const bucket = admin.storage().bucket(storageBucket);
     const path = `drivers/${driverId}/${kind}/${Date.now()}_${crypto.randomBytes(6).toString('hex')}.${type[1]}`;
     const metadata = { contentType: type[0] };
@@ -435,7 +508,18 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
       patch[`${kind}Submitted`] = true;
     }
     await bucket.file(path).save(req.body, { resumable: false, metadata });
-    await drivers.doc(driverId).update(patch);
+    // A new file on something we already have means it must be sent, and checked, again.
+    const task = TASK_OF_FILE[kind];
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(drivers.doc(driverId));
+      if (!snap.exists) throw fail(401, 'Driver account not found.');
+      if (task && ['sent', 'ok'].includes(taskStatus(snap.data(), task))) {
+        patch[`application.tasks.${task}`] = { status: 'todo' };
+        if (snap.data().status === 'online') patch.status = 'offline';
+      }
+      if (kind === 'bank' && snap.data().application) patch.bankVerified = false;
+      tx.update(drivers.doc(driverId), patch);
+    });
     res.json({ ok: true, ...(isPhoto ? { url: patch[PHOTO_KINDS[kind]] } : {}) });
   }));
 
@@ -593,6 +677,8 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     });
   }));
 
+  const validDriverId = (id) => /^[A-Za-z0-9_-]{1,64}$/.test(String(id || ''));
+
   // ── Paying drivers ─────────────────────────────────────────
   // This only keeps the record. The money itself is sent from the bank.
   app.get('/api/admin/payouts', route(async (req, res) => {
@@ -624,8 +710,6 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     }).sort((x, y) => y.dueCents - x.dueCents);
     res.json(toPlain({ until, ...nextPayday(), drivers: list, history: history.docs.map((s) => ({ id: s.id, ...s.data() })) }));
   }));
-
-  const validDriverId = (id) => /^[A-Za-z0-9_-]{1,64}$/.test(String(id || ''));
 
   // Record that these exact trips were paid. Refuses anything that changed since the list was loaded.
   app.post('/api/admin/payouts/paid', route(async (req, res) => {
@@ -720,6 +804,91 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     res.json({ ticket: { id, ...toPlain({ ...t, ...patch }) } });
   }));
 
+  // Check one item of a new driver's application. The driver can take trips once every item is approved.
+  app.post('/api/admin/application', route(async (req, res) => {
+    const by = await requireAdmin(req);
+    const { driverId, task, decision } = req.body || {};
+    const note = text(req.body?.note, 200);
+    if (!validDriverId(driverId) || !has(TASKS, task) || !['ok', 'redo'].includes(decision)) throw fail(400, 'Bad request');
+    if (decision === 'redo' && note.length < 3) throw fail(400, 'Please tell the driver what to fix.');
+    const counter = db.collection('counters').doc('drivers');
+    const out = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(drivers.doc(driverId));
+      const count = await tx.get(counter);
+      if (!snap.exists) throw fail(404, 'Driver not found.');
+      const d = snap.data();
+      if (!d.application || d.application.rejectedAt) throw fail(400, 'This driver has no open application.');
+      const was = taskStatus(d, task);
+      if (was !== 'sent' && !(was === 'ok' && decision === 'redo')) throw fail(409, 'The driver has not sent this yet, or changed it. Reload the page.');
+      const entry = { ...d.application.tasks[task], status: decision, note: decision === 'redo' ? note : null, checkedAt: Timestamp.now(), checkedBy: by.email };
+      const next = { ...d, application: { ...d.application, tasks: { ...d.application.tasks, [task]: entry } } };
+      const patch = { [`application.tasks.${task}`]: entry };
+      const approved = allApproved(next);
+      const first = approved && !d.application.firstApprovedAt;
+      if (first) {
+        const number = ((count.exists && count.data().approved) || 0) + 1;
+        patch['application.firstApprovedAt'] = next.application.firstApprovedAt = Timestamp.now();
+        if (number <= FOUNDING_DRIVERS) patch['application.foundingNumber'] = next.application.foundingNumber = number;
+        tx.set(counter, { approved: number });
+      }
+      if (!approved && d.status === 'online') next.status = patch.status = 'offline';
+      tx.update(drivers.doc(driverId), patch);
+      return { next, first };
+    });
+    const link = 'kplogistics.online/driver-checklist.html';
+    const sms = decision === 'redo' ? `KP-Logistics: Please send your ${TASKS[task].label} again. ${note} ${link}`
+      : out.first ? `KP-Logistics: You are approved! Add your bank details, then go online for your first trip. ${link}` : null;
+    if (sms) sendSms(out.next.phone, sms, null, 'application').catch((e) => console.error('[Application] SMS failed:', e.message));
+    res.json({ driver: adminDriverView(driverId, out.next) });
+  }));
+
+  // Say no to an application. Their documents are then due to be deleted.
+  app.post('/api/admin/application/reject', route(async (req, res) => {
+    const by = await requireAdmin(req);
+    const { driverId } = req.body || {};
+    const reason = text(req.body?.reason, 200);
+    if (!validDriverId(driverId) || reason.length < 3) throw fail(400, 'Please give a reason. The driver will see it.');
+    const next = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(drivers.doc(driverId));
+      if (!snap.exists) throw fail(404, 'Driver not found.');
+      const d = snap.data();
+      if (!d.application || d.application.rejectedAt) throw fail(400, 'This driver has no open application.');
+      if (d.status === 'busy') throw fail(409, 'This driver is on a trip.');
+      const deleteBy = Timestamp.fromMillis(Date.now() + KEEP_REJECTED_DAYS * 864e5);
+      const patch = { 'application.rejectedAt': Timestamp.now(), 'application.rejectedBy': by.email, 'application.rejectReason': reason, 'application.deleteBy': deleteBy, status: 'offline' };
+      tx.update(drivers.doc(driverId), patch);
+      return { ...d, status: 'offline', application: { ...d.application, rejectedAt: Timestamp.now(), rejectReason: reason, deleteBy } };
+    });
+    sendSms(next.phone, `KP-Logistics: We could not approve your driver application. Reason: ${reason}. Questions? support@kplogistics.online`, null, 'application').catch(() => {});
+    res.json({ driver: adminDriverView(driverId, next) });
+  }));
+
+  // After 10 trips the driver gets their test costs back. This records that it is settled.
+  app.post('/api/admin/application/refunded', route(async (req, res) => {
+    const by = await requireAdmin(req);
+    const { driverId } = req.body || {};
+    const snap = validDriverId(driverId) ? await drivers.doc(driverId).get() : null;
+    if (!snap?.exists || !snap.data().application) throw fail(404, 'Driver not found.');
+    await snap.ref.update({ 'application.testRefundedAt': Timestamp.now(), 'application.testRefundedBy': by.email });
+    res.json({ driver: adminDriverView(driverId, (await drivers.doc(driverId).get()).data()) });
+  }));
+
+  // Permanently delete the documents and personal details of a rejected applicant.
+  app.post('/api/admin/application/delete-documents', route(async (req, res) => {
+    const by = await requireAdmin(req);
+    const { driverId } = req.body || {};
+    if (!validDriverId(driverId) || !/^27\d{9}$/.test(driverId)) throw fail(400, 'Bad request');
+    const snap = await drivers.doc(driverId).get();
+    if (!snap.exists || !snap.data().application?.rejectedAt) throw fail(409, 'Only the documents of a rejected applicant can be deleted here.');
+    await admin.storage().bucket(storageBucket).deleteFiles({ prefix: `drivers/${driverId}/` });
+    const gone = ['files', 'photoUrl', 'vehiclePhotoUrl', 'saId', 'licenseExpiry', 'discExpiry', 'roadworthyStation', 'roadworthyDate', 'emergencyName', 'emergencyPhone', 'insurance', 'bankingDetails', 'vehiclePlate', 'vehicleModel'];
+    await drivers.doc(driverId).update({
+      ...Object.fromEntries(gone.map((k) => [k, FieldValue.delete()])),
+      'application.tasks': {}, 'application.documentsDeletedAt': Timestamp.now(), 'application.documentsDeletedBy': by.email,
+    });
+    res.json({ driver: adminDriverView(driverId, (await drivers.doc(driverId).get()).data()) });
+  }));
+
   // Approve one part of a driver's documents, or take the approval back.
   const CHECKS = { id: 'saIdVerified', license: 'licenseVerified', bank: 'bankVerified' };
   app.post('/api/admin/verify', route(async (req, res) => {
@@ -731,6 +900,7 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
       if (!snap.exists) throw fail(404, 'Driver not found.');
       const d = snap.data();
       if (check === 'bank' && approved && !d.bankingDetails?.accountNumber && !d.bankAccount) throw fail(400, 'This driver has not added bank details yet.');
+      if (d.application && check !== 'bank') throw fail(400, 'Please use the checklist for this driver.');
       const patch = { [CHECKS[check]]: approved, [`${CHECKS[check]}At`]: Timestamp.now(), [`${CHECKS[check]}By`]: by?.email || null };
       const next = { ...d, ...patch };
       if (d.status === 'online' && whyNotReady(next)) next.status = patch.status = 'offline';
