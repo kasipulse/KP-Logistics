@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex">
     <title>Your checklist | KP Logistics</title>
+    <link rel="icon" type="image/svg+xml" href="logo.svg">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@110,800&family=Figtree:wght@400;600;700&display=swap">
     <link rel="stylesheet" href="driver-apply.css">
@@ -64,7 +66,7 @@ function hub() {
     : !A.newFlow ? '<p>We need these to pay you every Friday.</p>'
     : A.approved ? `${A.foundingNumber ? badge(A.foundingNumber) : ''}<p style="margin-top:14px">${A.bankSent ? 'Go online in the driver portal when you are ready for a trip.' : 'Add your bank details so we can pay you, then go online for your first trip.'}</p>`
     : `<div class="bar" role="progressbar" aria-label="Items sent" aria-valuenow="${sent}" aria-valuemin="0" aria-valuemax="${keys.length}"><i style="width:${sent / keys.length * 100}%"></i></div><p style="margin-top:10px">${redo ? `${redo} item${redo === 1 ? ' needs' : 's need'} another try.` : sent === keys.length ? 'We will SMS you once we have checked everything.' : `${sent} of ${keys.length} sent. Stop any time; your progress is saved.`}</p>`;
-  return `<section class="hubtop"><div class="brand"><b>KP Logistics</b><button type="button" class="sm" data-a="logout" style="text-decoration:underline;min-height:44px">Log out</button></div><h1>${title}</h1>${intro}</section>
+  return `<section class="hubtop"><div class="brand"><b><img src="logo.svg" alt="" width="48" height="48">KP Logistics</b><button type="button" class="sm" data-a="logout" style="text-decoration:underline;min-height:44px">Log out</button></div><h1>${title}</h1>${intro}</section>
     <section class="pad">${A.rejected ? '' : A.newFlow ? (A.approved ? row('bank') + keys.map(row).join('') : keys.map(row).join('') + row('bank')) : row('bank')}
     ${A.newFlow && !A.approved ? '' : '<a class="big" style="margin-top:22px" href="driver-portal.html">Go to the driver portal</a>'}
     <p class="sm mute" style="margin-top:20px"><a href="driver-privacy.html">How we use your information</a>${A.rejected ? '' : ' | <a href="driver-wallet.html#help">Get help</a>'}</p></section>`;

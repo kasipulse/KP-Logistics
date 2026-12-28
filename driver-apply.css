@@ -10,7 +10,7 @@ a{color:var(--link)}:focus-visible{outline:3px solid var(--link);outline-offset:
 .ghost{background:none;border:2px solid var(--line);color:var(--ink);font-size:16px;min-height:48px}
 .lnk{color:var(--link);text-decoration:underline;font-weight:600;min-height:44px;padding:0}
 .hero{background:var(--or);color:var(--orink);padding:18px 20px 0;overflow:hidden}.hero h1{font-size:clamp(32px,9.4vw,42px);margin:14px 0 6px}
-.brand{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:700}.brand a{color:inherit;text-decoration:none}.brand b{font-family:Archivo,sans-serif;font-size:20px}
+.brand{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:700}.brand a{color:inherit;text-decoration:none}.brand b{font-family:Archivo,sans-serif;font-size:20px;display:flex;align-items:center;gap:10px}.brand img{width:48px;height:48px;border-radius:10px}
 .hero svg{display:block;width:calc(100% + 40px);margin:4px -20px 0}
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.seg button,.opt{min-height:52px;border:2px solid var(--line);border-radius:12px;font-weight:600;padding:8px;background:var(--bg)}
 [aria-pressed=true]{border-color:var(--or)!important;background:var(--or)!important;color:var(--orink)}
