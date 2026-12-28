@@ -138,6 +138,19 @@
       <p class="text-lg font-black text-emerald-900">Trip completed</p>
       <p class="text-sm text-emerald-800/80 mt-0.5">Thank you for moving with KP Logistics.</p>
     </div>
+    <div id="askVehicle" class="hidden bg-white rounded-2xl border border-emerald-200 p-4 space-y-3 text-left">
+      <p class="text-sm font-bold text-slate-900">Was the vehicle clean and in good condition?</p>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="vehicleYes" class="py-3 rounded-xl border-2 border-slate-300 text-sm font-bold text-slate-900">Yes</button>
+        <button id="vehicleNo" class="py-3 rounded-xl border-2 border-slate-300 text-sm font-bold text-slate-900">No</button>
+      </div>
+      <div id="vehicleWhy" class="hidden space-y-2">
+        <label for="vehicleComment" class="block text-sm text-slate-700">What was wrong? (Optional)</label>
+        <textarea id="vehicleComment" rows="3" maxlength="300" class="w-full border border-slate-300 rounded-xl p-3 text-base"></textarea>
+        <button id="vehicleSend" class="w-full py-3 rounded-xl bg-slate-900 text-white text-sm font-bold">Send</button>
+      </div>
+      <p id="vehicleMsg" role="status" class="hidden text-sm text-slate-700"></p>
+    </div>
     <a href="index.html" class="inline-flex items-center justify-center space-x-2 bg-orange-600 hover:bg-orange-700 text-white text-sm font-bold px-5 py-3 rounded-xl shadow-md shadow-orange-600/30">
       <i class="fa-solid fa-truck-fast"></i><span>Book another trip</span>
     </a>
@@ -383,6 +396,25 @@
       if (data?.redirectUrl) location.href = data.redirectUrl;
     });
 
+    // ---------- was the vehicle all right? ----------
+    async function sendVehicle(good) {
+      const buttons = ['vehicleYes', 'vehicleNo', 'vehicleSend'].map($);
+      buttons.forEach((x) => { x.disabled = true; });
+      let message = 'Thank you for telling us.';
+      try {
+        const r = await fetch('/api/booking/vehicle-feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ref, good, comment: $('vehicleComment').value }) });
+        if (!r.ok) {
+          message = (await r.json().catch(() => ({}))).error || 'That did not send. Please try again.';
+          if (r.status !== 409) buttons.forEach((x) => { x.disabled = false; });
+        } else buttons.forEach((x) => { x.parentElement.classList.add('hidden'); });
+      } catch (e) { message = 'No connection. Please try again.'; buttons.forEach((x) => { x.disabled = false; }); }
+      $('vehicleMsg').textContent = message;
+      $('vehicleMsg').classList.remove('hidden');
+    }
+    $('vehicleYes').addEventListener('click', () => sendVehicle(true));
+    $('vehicleNo').addEventListener('click', () => $('vehicleWhy').classList.remove('hidden'));
+    $('vehicleSend').addEventListener('click', () => sendVehicle(false));
+
     // ---------- render ----------
     function render(b) {
       current = b;
@@ -415,6 +447,7 @@
       stamp('step-completed', 'Completed', 'completedAt', b.completedAt);
 
       $('completedCard').classList.toggle('hidden', status !== 'Completed');
+      $('askVehicle').classList.toggle('hidden', !b.askVehicle);
 
       // Driver strip
       const strip = $('driverStrip');

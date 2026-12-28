@@ -242,16 +242,25 @@
             <p class="text-xs text-slate-500 mt-1">Profile photo: ${d.photoUrl ? 'added' : 'missing'} | Plate: ${d.vehiclePlate || d.plate ? esc(d.vehiclePlate || d.plate) : 'missing'}</p>`;
 
         // ---- Drivers from the new sign-up: check each item they send ----
-        const FILE_NAMES = { profile: 'Photo', id: 'ID', license: 'Licence', vfront: 'Front', vback: 'Back', vload: 'Loading area', disc: 'Disc', owner: 'Owner letter', roadworthy: 'Report', bank: 'Bank letter' };
+        const FILE_NAMES = { profile: 'Photo', id: 'ID', license: 'Licence', vvideo: 'Video', rvideo: 'New video', vfront: 'Front', vback: 'Back', vleft: 'Left side', vright: 'Right side', vload: 'Loading area', disc: 'Disc', owner: 'Owner letter', roadworthy: 'Report', bank: 'Bank letter' };
         const REVIEW = [
             ['photo', 'Profile photo', ['profile'], () => 'Compare the face with the ID photo.'],
             ['id', 'SA ID', ['id'], (d) => `ID number: ${esc(d.saId)}`],
             ['license', "Driver's licence", ['license'], (d) => `Expires: ${esc(d.licenseExpiry)}`],
-            ['vehicle', 'Vehicle and disc', ['vfront', 'vback', 'vload', 'disc', 'owner'], (d) => `${esc(d.vehiclePlate)}, ${esc(d.vehicleModel)}. Disc expires: ${esc(d.discExpiry)}. ${d.ownsVehicle === false ? 'Belongs to someone else: check the letter.' : 'In the driver\'s name.'}`],
+            ['vehicle', 'Vehicle and disc', ['vvideo', 'vfront', 'vback', 'vleft', 'vright', 'vload', 'disc', 'owner'], (d) => `<b>Look for:</b> rust holes, sharp edges, loose panels, cracked glass, worn tyres, a dirty or damaged loading area. Small scratches are fine.<br>${esc(d.vehiclePlate)}, ${esc(d.vehicleModel)}. Disc expires: ${esc(d.discExpiry)}. ${d.ownsVehicle === false ? 'Belongs to someone else: check the letter.' : 'In the driver\'s name.'}`],
             ['roadworthy', 'Roadworthy report', ['roadworthy'], (d) => `${esc(d.roadworthyStation)}, tested ${esc(d.roadworthyDate)}. Phone the station to confirm.`],
             ['criminal', 'Criminal record check', [], () => 'The driver agreed. Run the check, then approve.'],
             ['contact', 'Emergency contact', [], (d) => `${esc(d.emergencyName)}, ${esc(d.emergencyPhone)}. Insurance: ${esc({ business: 'business use', private: 'private use only', none: 'none' }[d.insurance])}.`],
         ];
+        // Customer complaints and the 3-month check
+        const SECOND_LOOK = 2;
+        const vehicleBox = (d) => {
+            const bad = d.vehicleComplaints || [], c = d.review?.vehicleCheck;
+            return (bad.length ? `<div class="mt-2 p-3 ${bad.length >= SECOND_LOOK ? 'bg-red-50 border-red-200' : 'bg-slate-50 border-slate-200'} border rounded-lg text-xs space-y-1"><b>${bad.length} customer${bad.length === 1 ? '' : 's'} said the vehicle was not in good condition.</b>${bad.map((x) => `<p>${new Date(x.at.seconds * 1000).toLocaleDateString('en-ZA')}: ${x.comment ? esc(x.comment) : 'No reason given'}</p>`).join('')}
+                    <div class="flex flex-wrap gap-2 pt-1">${c && c.status !== 'sent' ? `<button data-check="now" class="${smallBtn} bg-white border-slate-300">Ask for a new video</button>` : ''}<button data-check="noted" class="${smallBtn} bg-white border-slate-300">Dealt with</button></div></div>` : '')
+                + (c ? `<div class="mt-2 p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs"><b>${c.status === 'sent' ? 'New vehicle video to check' : `Next vehicle check: ${esc(c.due)}${c.late ? ' (overdue, no trips)' : ''}`}</b>${c.status === 'redo' ? `<p class="mt-1">You said: ${esc(c.note)}</p>` : ''}
+                    ${c.status === 'sent' ? `<div class="flex flex-wrap gap-2 mt-2">${fileBtn(d, 'rvideo')}${fileBtn(d, 'vvideo').replace('>Video<', '>Last video<')}<button data-check="ok" class="${smallBtn} bg-emerald-700 border-emerald-700 text-white">Good</button><button data-check="redo" class="${smallBtn} bg-white border-red-300 text-red-700">Fix first</button></div>` : ''}</div>` : '');
+        };
         const REVIEW_STATUS = { todo: ['Waiting for driver', 'text-slate-500'], sent: ['Check this', 'text-orange-700'], ok: ['Approved', 'text-emerald-700'], redo: ['Sent back', 'text-red-700'] };
         const smallBtn = 'px-3 py-2.5 rounded-lg text-xs font-bold border';
         const fileBtn = (d, kind) => (d.files?.[kind] ? `<button data-file="${esc(d.files[kind])}" class="${smallBtn} bg-white border-slate-300 text-slate-700">${FILE_NAMES[kind]}</button>` : '');
@@ -276,22 +285,23 @@
                         ${status === 'todo' ? '' : `<p class="text-xs text-slate-600 mt-1">${detail(d)}</p>`}
                         ${status === 'redo' ? `<p class="text-xs text-red-700 mt-1">You said: ${esc(note)}</p>` : ''}
                         <div class="flex flex-wrap gap-2 mt-2">${t === 'photo' && /^https:/.test(d.photoUrl || '') ? `<a href="${esc(d.photoUrl)}" target="_blank" rel="noopener"><img src="${esc(d.photoUrl)}" alt="Profile photo" class="w-20 h-20 object-cover rounded-lg border border-slate-300"></a>` : ''}${kinds.map((k) => fileBtn(d, k)).join('')}
-                        ${status === 'sent' ? `<button data-review="ok" class="${smallBtn} bg-emerald-700 border-emerald-700 text-white">Approve</button>` : ''}
-                        ${['sent', 'ok'].includes(status) ? `<button data-review="redo" class="${smallBtn} bg-white border-red-300 text-red-700">Send back</button>` : ''}</div></div>`;
+                        ${status === 'sent' ? `<button data-review="ok" class="${smallBtn} bg-emerald-700 border-emerald-700 text-white">${t === 'vehicle' ? 'Good' : 'Approve'}</button>` : ''}
+                        ${['sent', 'ok'].includes(status) ? `<button data-review="redo" class="${smallBtn} bg-white border-red-300 text-red-700">${t === 'vehicle' ? 'Fix first' : 'Send back'}</button>${t === 'vehicle' ? `<button data-review="unsuitable" class="${smallBtn} bg-white border-red-300 text-red-700">Not suitable</button>` : ''}` : ''}</div></div>`;
                 }).join('')}
                 <div class="py-3"><div class="flex justify-between gap-3 text-sm"><b>Bank details</b><span class="text-xs font-bold ${d.bankVerified ? 'text-emerald-700' : 'text-slate-500'}">${d.bankVerified ? 'Approved' : r.bankSent ? 'Check this' : 'Waiting for driver'}</span></div>
                     <div class="flex flex-wrap gap-2 mt-2">${fileBtn(d, 'bank')}${r.bankSent ? `<button data-verify="bank" data-id="${esc(d.id)}" data-name="${esc(d.name)}" data-label="Bank" data-on="${d.bankVerified ? 1 : ''}" class="${smallBtn} bg-white border-slate-300 text-slate-700">${d.bankVerified ? 'Take back approval' : 'Approve bank'}</button>` : ''}</div></div>
                 <div class="flex flex-wrap gap-2">${nudge}<button data-review="reject" class="${smallBtn} bg-white border-red-300 text-red-700">Reject driver</button></div>`;
         };
-        const driverBox = (d) => (d.review ? reviewBox(d) : verifyBox(d));
+        const driverBox = (d) => vehicleBox(d) + (d.review ? reviewBox(d) : verifyBox(d));
         const driverPhone = (d) => String(d.phone || String(d.id).replace(/^27/, '0'));
 
         // How many things are waiting for you on this driver
         const toCheck = (d) => {
             const r = d.review;
             if (r?.rejected) return 0;
-            if (r) return Object.values(r.tasks).filter((t) => t.status === 'sent').length + (r.bankSent && !d.bankVerified ? 1 : 0);
-            return ['license', 'bank'].filter((k) => (d.files?.[k] || d[k + 'Url']) && !d[k + 'Verified']).length;
+            const vehicle = ((d.vehicleComplaints || []).length >= SECOND_LOOK ? 1 : 0) + (r?.vehicleCheck?.status === 'sent' ? 1 : 0);
+            if (r) return vehicle + Object.values(r.tasks).filter((t) => t.status === 'sent').length + (r.bankSent && !d.bankVerified ? 1 : 0);
+            return vehicle + ['license', 'bank'].filter((k) => (d.files?.[k] || d[k + 'Url']) && !d[k + 'Verified']).length;
         };
         // One driver: a short line that opens to show everything
         const driverCard = (d) => {
@@ -325,17 +335,36 @@
         });
 
         document.getElementById('driversList').addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-check]');
+            if (!b) return;
+            const { id, name } = b.closest('[data-box]').dataset, decision = b.dataset.check, body = { driverId: id, decision };
+            if (decision === 'redo') {
+                body.note = prompt(`What must ${name} fix? They get this by SMS.`);
+                if (!body.note) return;
+            } else if (!confirm({ ok: `Is ${name}'s vehicle still in good condition?`, now: `Ask ${name} for a new video within 3 days? They get an SMS.`, noted: `Clear these complaints about ${name}'s vehicle?` }[decision])) return;
+            b.disabled = true;
+            try {
+                const { driver } = await adminGet('/api/admin/vehicle-check', body);
+                b.closest('details').innerHTML = driverCard(driver);
+            } catch (err) { b.disabled = false; alert(err.message); }
+        });
+
+        document.getElementById('driversList').addEventListener('click', async (e) => {
             const b = e.target.closest('[data-review]');
             if (!b) return;
             const box = b.closest('[data-box]'), { id, name } = box.dataset, { task, label } = b.closest('[data-task]')?.dataset || {}, what = b.dataset.review;
             let path = '/api/admin/application', body = { driverId: id };
             if (what === 'ok') {
-                if (!confirm(`Have you checked this for ${name}: ${label}?`)) return;
+                if (!confirm(task === 'vehicle' ? `Would you be happy if ${name}'s vehicle stopped at your own gate? Watch the whole video first.` : `Have you checked this for ${name}: ${label}?`)) return;
                 Object.assign(body, { task, decision: 'ok' });
             } else if (what === 'redo') {
                 const note = prompt(`What must ${name} fix? They get this by SMS.`);
                 if (!note) return;
                 Object.assign(body, { task, decision: 'redo', note });
+            } else if (what === 'unsuitable') {
+                const note = prompt(`Why is this vehicle not suitable? ${name} gets this by SMS and can send a different vehicle.`);
+                if (!note) return;
+                Object.assign(body, { task, decision: 'unsuitable', note });
             } else if (what === 'reject') {
                 const reason = prompt(`Why are you rejecting ${name}? They get this by SMS.`);
                 if (!reason) return;

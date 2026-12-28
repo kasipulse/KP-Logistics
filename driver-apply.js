@@ -2,6 +2,9 @@
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const VEHICLES = { bakkie: 'Open bakkie', closedbakkie: 'Canopy bakkie', panelvan: 'Panel van' };
 
+// What we expect of a vehicle. Shown to drivers before they pay for any test.
+export const STANDARD = ['No rust holes, sharp edges or loose panels', 'All lights working and no cracked glass', 'Tyres in good condition', 'A clean, dry and solid loading area'];
+
 export const input = (key, label, value, { type = 'text', auto = 'off', hint = '', mode = '', max = '' } = {}) =>
   `<label class="f">${label}<input id="${key}" data-k="${key}" type="${type}" autocomplete="${auto}" placeholder="${esc(hint)}" ${mode ? `inputmode="${mode}"` : ''} ${max ? `maxlength="${max}"` : ''} value="${esc(value)}"></label>`;
 export const check = (key, label, on) => `<label class="ck"><input type="checkbox" id="${key}" data-k="${key}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
