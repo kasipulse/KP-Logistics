@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://kplogistics.online/sitemap.xml
+Sitemap: https://www.kplogistics.online/sitemap.xml
