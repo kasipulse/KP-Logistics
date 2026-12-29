@@ -138,7 +138,11 @@ class TripService : Service() {
     }
 
     override fun onDestroy() {
-        LocationManagerCompat.removeUpdates(places, listener)
+        try {
+            LocationManagerCompat.removeUpdates(places, listener)
+        } catch (e: SecurityException) {
+            // No permission any more, so there is nothing to stop
+        }
         wakeLock?.takeIf { it.isHeld }?.release()
         main.removeCallbacksAndMessages(null)
         sender.shutdown()
