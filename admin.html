@@ -79,6 +79,12 @@
             <div id="driversList" class="space-y-3">
                 <p class="text-sm text-slate-400">Loading drivers...</p>
             </div>
+            <form id="olderForm" class="mt-6 pt-4 border-t border-slate-200 text-sm">
+                <label for="olderPhone" class="font-bold">Allow a vehicle over 15 years old</label>
+                <p class="text-xs text-slate-600 mt-1">Only for a really well-kept vehicle. It counts for one vehicle, and works before or after the driver signs up.</p>
+                <div class="flex flex-wrap gap-2 mt-2"><input id="olderPhone" type="tel" required placeholder="Driver's cellphone" class="flex-1 min-w-0 px-4 py-3 text-base border border-slate-300 rounded-xl"><button class="px-4 py-3 rounded-xl bg-slate-900 text-white font-bold">Allow</button></div>
+                <p id="olderMsg" role="status" class="text-xs mt-2"></p>
+            </form>
         </section>
 
     </main>
@@ -242,12 +248,12 @@
             <p class="text-xs text-slate-500 mt-1">Profile photo: ${d.photoUrl ? 'added' : 'missing'} | Plate: ${d.vehiclePlate || d.plate ? esc(d.vehiclePlate || d.plate) : 'missing'}</p>`;
 
         // ---- Drivers from the new sign-up: check each item they send ----
-        const FILE_NAMES = { profile: 'Photo', id: 'ID', license: 'Licence', vvideo: 'Video', rvideo: 'New video', vfront: 'Front', vback: 'Back', vleft: 'Left side', vright: 'Right side', vload: 'Loading area', disc: 'Disc', owner: 'Owner letter', roadworthy: 'Report', bank: 'Bank letter' };
+        const FILE_NAMES = { profile: 'Photo', id: 'ID', license: 'Licence', vvideo: 'Video', rvideo: 'New video', vfront: 'Front', vback: 'Back', vleft: 'Left side', vright: 'Right side', vload: 'Loading area', disc: 'Disc', regcert: 'Registration', rroadworthy: 'New report', owner: 'Owner letter', roadworthy: 'Report', bank: 'Bank letter' };
         const REVIEW = [
             ['photo', 'Profile photo', ['profile'], () => 'Compare the face with the ID photo.'],
             ['id', 'SA ID', ['id'], (d) => `ID number: ${esc(d.saId)}`],
             ['license', "Driver's licence", ['license'], (d) => `Expires: ${esc(d.licenseExpiry)}`],
-            ['vehicle', 'Vehicle and disc', ['vvideo', 'vfront', 'vback', 'vleft', 'vright', 'vload', 'disc', 'owner'], (d) => `<b>Look for:</b> rust holes, sharp edges, loose panels, cracked glass, worn tyres, a dirty or damaged loading area. Small scratches are fine.<br>${esc(d.vehiclePlate)}, ${esc(d.vehicleModel)}. Disc expires: ${esc(d.discExpiry)}. ${d.ownsVehicle === false ? 'Belongs to someone else: check the letter.' : 'In the driver\'s name.'}`],
+            ['vehicle', 'Vehicle and disc', ['vvideo', 'vfront', 'vback', 'vleft', 'vright', 'vload', 'disc', 'regcert', 'owner'], (d) => `<b>Look for:</b> rust holes, sharp edges, loose panels, cracked glass, worn tyres, a dirty or damaged loading area. Small scratches are fine.<br>${esc(d.vehiclePlate)}, ${esc(d.vehicleModel)}, ${d.vehicleYear ? `${esc(d.vehicleYear)} model (${d.review.vehicleAge > 0 ? d.review.vehicleAge : 0} years)${d.review.tooOld ? ', <b>over the age limit but allowed</b>' : ''}. Check the year on the registration certificate` : 'year not given'}. Disc expires: ${esc(d.discExpiry)}. ${d.ownsVehicle === false ? 'Belongs to someone else: check the letter.' : 'In the driver\'s name.'}`],
             ['roadworthy', 'Roadworthy report', ['roadworthy'], (d) => `${esc(d.roadworthyStation)}, tested ${esc(d.roadworthyDate)}. Phone the station to confirm.`],
             ['criminal', 'Criminal record check', [], () => 'The driver agreed. Run the check, then approve.'],
             ['contact', 'Emergency contact', [], (d) => `${esc(d.emergencyName)}, ${esc(d.emergencyPhone)}. Insurance: ${esc({ business: 'business use', private: 'private use only', none: 'none' }[d.insurance])}.`],
@@ -255,11 +261,13 @@
         // Customer complaints and the 3-month check
         const SECOND_LOOK = 2;
         const vehicleBox = (d) => {
-            const bad = d.vehicleComplaints || [], c = d.review?.vehicleCheck;
+            const bad = d.vehicleComplaints || [], c = d.review?.vehicleCheck, t = d.review?.testCheck;
             return (bad.length ? `<div class="mt-2 p-3 ${bad.length >= SECOND_LOOK ? 'bg-red-50 border-red-200' : 'bg-slate-50 border-slate-200'} border rounded-lg text-xs space-y-1"><b>${bad.length} customer${bad.length === 1 ? '' : 's'} said the vehicle was not in good condition.</b>${bad.map((x) => `<p>${new Date(x.at.seconds * 1000).toLocaleDateString('en-ZA')}: ${x.comment ? esc(x.comment) : 'No reason given'}</p>`).join('')}
                     <div class="flex flex-wrap gap-2 pt-1">${c && c.status !== 'sent' ? `<button data-check="now" class="${smallBtn} bg-white border-slate-300">Ask for a new video</button>` : ''}<button data-check="noted" class="${smallBtn} bg-white border-slate-300">Dealt with</button></div></div>` : '')
                 + (c ? `<div class="mt-2 p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs"><b>${c.status === 'sent' ? 'New vehicle video to check' : `Next vehicle check: ${esc(c.due)}${c.late ? ' (overdue, no trips)' : ''}`}</b>${c.status === 'redo' ? `<p class="mt-1">You said: ${esc(c.note)}</p>` : ''}
-                    ${c.status === 'sent' ? `<div class="flex flex-wrap gap-2 mt-2">${fileBtn(d, 'rvideo')}${fileBtn(d, 'vvideo').replace('>Video<', '>Last video<')}<button data-check="ok" class="${smallBtn} bg-emerald-700 border-emerald-700 text-white">Good</button><button data-check="redo" class="${smallBtn} bg-white border-red-300 text-red-700">Fix first</button></div>` : ''}</div>` : '');
+                    ${c.status === 'sent' ? `<div class="flex flex-wrap gap-2 mt-2">${fileBtn(d, 'rvideo')}${fileBtn(d, 'vvideo').replace('>Video<', '>Last video<')}<button data-check="ok" class="${smallBtn} bg-emerald-700 border-emerald-700 text-white">Good</button><button data-check="redo" class="${smallBtn} bg-white border-red-300 text-red-700">Fix first</button></div>` : ''}</div>` : '')
+                + (t ? `<div class="mt-2 p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs"><b>${t.status === 'sent' ? 'New roadworthy report to check' : `Yearly roadworthy due: ${esc(t.due)}${t.late ? ' (overdue, no trips)' : ''}`}</b>${t.status === 'redo' ? `<p class="mt-1">You said: ${esc(t.note)}</p>` : ''}
+                    ${t.status === 'sent' ? `<p class="mt-1">${esc(t.station)}, tested ${esc(t.date)}. Phone the station to confirm.</p><div class="flex flex-wrap gap-2 mt-2">${fileBtn(d, 'rroadworthy')}<button data-test="ok" class="${smallBtn} bg-emerald-700 border-emerald-700 text-white">Approve</button><button data-test="redo" class="${smallBtn} bg-white border-red-300 text-red-700">Send back</button></div>` : ''}</div>` : '');
         };
         const REVIEW_STATUS = { todo: ['Waiting for driver', 'text-slate-500'], sent: ['Check this', 'text-orange-700'], ok: ['Approved', 'text-emerald-700'], redo: ['Sent back', 'text-red-700'] };
         const smallBtn = 'px-3 py-2.5 rounded-lg text-xs font-bold border';
@@ -299,7 +307,7 @@
         const toCheck = (d) => {
             const r = d.review;
             if (r?.rejected) return 0;
-            const vehicle = ((d.vehicleComplaints || []).length >= SECOND_LOOK ? 1 : 0) + (r?.vehicleCheck?.status === 'sent' ? 1 : 0);
+            const vehicle = ((d.vehicleComplaints || []).length >= SECOND_LOOK ? 1 : 0) + (r?.vehicleCheck?.status === 'sent' ? 1 : 0) + (r?.testCheck?.status === 'sent' ? 1 : 0);
             if (r) return vehicle + Object.values(r.tasks).filter((t) => t.status === 'sent').length + (r.bankSent && !d.bankVerified ? 1 : 0);
             return vehicle + ['license', 'bank'].filter((k) => (d.files?.[k] || d[k + 'Url']) && !d[k + 'Verified']).length;
         };
@@ -332,6 +340,32 @@
         document.getElementById('driverSearch').addEventListener('input', (e) => {
             const q = e.target.value.trim().toLowerCase();
             document.querySelectorAll('#driversList details').forEach((c) => { c.hidden = !c.dataset.find.includes(q); });
+        });
+
+        document.getElementById('olderForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const phone = document.getElementById('olderPhone'), msg = document.getElementById('olderMsg');
+            if (!confirm(`Allow ${phone.value} to use a vehicle that is over the age limit?`)) return;
+            try {
+                const { name } = await adminGet('/api/admin/older-vehicle', { phone: phone.value });
+                msg.textContent = name ? `Allowed. ${name} can now send the older vehicle on their checklist.` : 'Allowed. They can now sign up with this phone number.';
+                phone.value = '';
+            } catch (err) { msg.textContent = err.message; }
+        });
+
+        document.getElementById('driversList').addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-test]');
+            if (!b) return;
+            const { id, name } = b.closest('[data-box]').dataset, body = { driverId: id, decision: b.dataset.test };
+            if (body.decision === 'redo') {
+                body.note = prompt(`What is wrong with ${name}'s report? They get this by SMS.`);
+                if (!body.note) return;
+            } else if (!confirm(`Have you phoned the testing station about ${name}'s new report?`)) return;
+            b.disabled = true;
+            try {
+                const { driver } = await adminGet('/api/admin/roadworthy-check', body);
+                b.closest('details').innerHTML = driverCard(driver);
+            } catch (err) { b.disabled = false; alert(err.message); }
         });
 
         document.getElementById('driversList').addEventListener('click', async (e) => {

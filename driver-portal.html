@@ -427,7 +427,7 @@
 
       document.getElementById('checklistCard').classList.toggle('hidden', !driverData.newFlow);
       document.getElementById('oldProfile').classList.toggle('hidden', !!driverData.newFlow);
-      document.getElementById('checklistText').textContent = driverData.whyNotReady || (driverData.vehicleCheck?.open && driverData.vehicleCheck.status !== 'sent' ? `Vehicle check: send a new video by ${driverData.vehicleCheck.due}.` : 'Everything is approved.');
+      document.getElementById('checklistText').textContent = driverData.whyNotReady || (driverData.vehicleCheck?.open && driverData.vehicleCheck.status !== 'sent' ? `Vehicle check: send a new video by ${driverData.vehicleCheck.due}.` : driverData.testCheck?.open && driverData.testCheck.status !== 'sent' ? `Yearly roadworthy: send a new report by ${driverData.testCheck.due}.` : 'Everything is approved.');
 
       // Complete profile banner
       const missing = [];
