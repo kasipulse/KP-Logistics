@@ -7,6 +7,7 @@ const { nextPayday, payableUntil, cents, finishedDay, isOwed } = require('../lib
 const {
   TASKS, TASK_OF_FILE, PILOT_VEHICLES, PRIVACY_VERSION, KEEP_REJECTED_DAYS, FOUNDING_DRIVERS,
   readTask, missingFiles, taskStatus, allApproved, applicationView, vehicleCheck, RECHECK_DAYS, addDays,
+  testCheck, readYear, tooOld, tooOldError, checkVehicleAge,
 } = require('../lib/application');
 const { hashSecret, verifySecret, clientIp, createLimiter } = require('../lib/security');
 const { trackView, tripView, driverView, adminDriverView, toPlain } = require('../lib/views');
@@ -24,12 +25,13 @@ const WEAK_PINS = new Set(['1234', '4321', '0123', '1212', '2580']);
 
 // kind -> where the file goes. Photos get a shareable link; documents stay private.
 const PHOTO_KINDS = { profile: 'photoUrl', vehicle: 'vehiclePhotoUrl' };
-const DOCUMENT_KINDS = ['id', 'license', 'bank', 'disc', 'pdp', 'vehicle360', 'vfront', 'vback', 'vleft', 'vright', 'vload', 'owner', 'roadworthy'];
+const DOCUMENT_KINDS = ['id', 'license', 'bank', 'disc', 'pdp', 'vehicle360', 'vfront', 'vback', 'vleft', 'vright', 'vload', 'owner', 'roadworthy', 'regcert', 'rroadworthy'];
 
 module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, sendSms, normalisePhone, storageBucket }) {
   const { FieldValue, Timestamp } = admin.firestore;
   const drivers = db.collection('drivers');
   const secrets = db.collection('driverSecrets');
+  const olderVehicles = db.collection('olderVehicles'); // phone numbers an admin allowed before they signed up
   const bookings = db.collection('bookings');
   const tickets = db.collection('tickets');
   const payouts = db.collection('payouts');
@@ -140,6 +142,18 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     res.json({ ticket });
   }));
 
+  // Tells a driver that a vehicle is too old before they spend time on the rest.
+  app.post('/api/driver/signup/vehicle', route(async (req, res) => {
+    const driverId = cleanPhone(req.body?.phone);
+    const vehicleYear = readYear(req.body?.vehicleYear);
+    if (tooOld(vehicleYear)) {
+      const s = driverId ? (await signups.doc(driverId).get()).data() : null;
+      const ticketHash = crypto.createHash('sha256').update(String(req.body?.ticket || '')).digest('hex');
+      if (!s?.ticketHash || s.ticketHash !== ticketHash || !(await olderVehicles.doc(driverId).get()).exists) throw tooOldError();
+    }
+    res.json({ ok: true });
+  }));
+
   app.post('/api/driver/register', route(async (req, res) => {
     const ip = clientIp(req);
     if (registerLimit.blocked(ip)) throw fail(429, 'Too many registrations from this connection. Please try again later.');
@@ -154,6 +168,7 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     if (!ZONES.includes(b.zone)) throw fail(400, 'Please choose an area.');
     if (!PILOT_VEHICLES.includes(b.vehicleType)) throw fail(400, 'Please choose your vehicle.');
     if (vehiclePlate.length < 4) throw fail(400, 'Please enter your number plate.');
+    const vehicleYear = readYear(b.vehicleYear);
     if (b.agree !== true) throw fail(400, 'Please read and accept the privacy notice.');
     checkNewPin(b.pin);
     const pinHash = await hashSecret(b.pin);
@@ -162,12 +177,15 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     await db.runTransaction(async (tx) => {
       const code = await tx.get(signups.doc(driverId));
       const existing = await tx.get(drivers.doc(driverId));
+      const older = await tx.get(olderVehicles.doc(driverId));
       const c = code.exists ? code.data() : {};
       if (existing.exists) throw fail(409, 'This phone number already has an account. Please log in to the driver portal.');
       if (!c.ticketHash || c.ticketHash !== ticketHash || c.ticketExpires < Date.now()) throw fail(403, 'Please confirm your phone number again.', 'CONFIRM_PHONE');
+      if (tooOld(vehicleYear) && !older.exists) throw tooOldError();
       const now = Timestamp.now();
       tx.set(drivers.doc(driverId), {
-        name, phone: '0' + driverId.slice(2), vehicleType: b.vehicleType, vehiclePlate, zone: b.zone,
+        name, phone: '0' + driverId.slice(2), vehicleType: b.vehicleType, vehiclePlate, vehicleYear, zone: b.zone,
+        ...(older.exists ? { olderVehicleAllowed: vehiclePlate } : {}),
         photoUrl: null, vehiclePhotoUrl: null, status: 'offline', walletBalance: 0, rating: 5.0, totalTrips: 0, createdAt: now,
         application: { tasks: {} },
         consents: {
@@ -178,6 +196,7 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
       });
       tx.set(secrets.doc(driverId), { pinHash, failedCount: 0, createdAt: now });
       tx.update(signups.doc(driverId), { ticketHash: null, ticketExpires: 0 });
+      if (older.exists) tx.delete(olderVehicles.doc(driverId));
     });
     res.json({ customToken: await driverToken(driverId) });
   }));
@@ -202,6 +221,10 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
       if (!d.application) throw fail(400, 'Your account does not use this checklist.');
       if (d.application.rejectedAt) throw fail(403, 'Your application was not approved.');
       if (sameId && sameId.docs.some((s) => s.id !== driverId)) throw fail(409, 'This ID number is already used by another account. Please contact us.');
+      if (task === 'vehicle') {
+        checkVehicleAge(d, fields);
+        if (d.olderVehicleAllowed === true) fields.olderVehicleAllowed = fields.vehiclePlate; // for this vehicle only
+      }
       const next = { ...d, ...fields };
       const missing = missingFiles(task, next);
       if (missing.length) throw fail(400, 'Please add all the photos first.');
@@ -548,6 +571,25 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
   }));
 
   // The 3-month check: only a new video. The driver keeps driving while we look at it.
+  // The yearly roadworthy report for older vehicles
+  app.post('/api/driver/roadworthy-check', route(async (req, res) => {
+    const driverId = await requireDriver(req);
+    const { roadworthyStation: station, roadworthyDate: date } = readTask('roadworthy', req.body);
+    const ref = drivers.doc(driverId);
+    const view = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw fail(401, 'Driver account not found.');
+      const d = snap.data();
+      if (!testCheck(d)?.open) throw fail(409, 'Your yearly roadworthy report is not due yet.');
+      if (!d.files?.rroadworthy) throw fail(400, 'Please add the new report first.');
+      if (date <= d.roadworthyDate) throw fail(400, 'That is the date of your last test. We need a new one.');
+      const retest = { status: 'sent', station, date, sentAt: Timestamp.now() };
+      tx.update(ref, { 'application.retest': retest });
+      return applicationView({ ...d, application: { ...d.application, retest } });
+    });
+    res.json(view);
+  }));
+
   app.post('/api/driver/vehicle-check', route(async (req, res) => {
     const driverId = await requireDriver(req);
     const ref = drivers.doc(driverId);
@@ -575,6 +617,7 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
 
     const before = await drivers.doc(driverId).get();
     if (before.exists && before.data().application?.rejectedAt) throw fail(403, 'This application is closed.');
+    if (kind === 'rroadworthy' && !testCheck(before.data() || {})?.open) throw fail(409, 'Your yearly roadworthy report is not due yet.');
 
     const bucket = admin.storage().bucket(storageBucket);
     const path = `drivers/${driverId}/${kind}/${Date.now()}_${crypto.randomBytes(6).toString('hex')}.${type[1]}`;
@@ -598,6 +641,7 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
         patch[`application.tasks.${task}`] = { status: 'todo' };
         if (snap.data().status === 'online') patch.status = 'offline';
       }
+      if (kind === 'rroadworthy') patch['application.retest'] = null;
       if (kind === 'bank' && snap.data().application) patch.bankVerified = false;
       tx.update(drivers.doc(driverId), patch);
     });
@@ -909,12 +953,17 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
         patch.vehicleComplaints = next.vehicleComplaints = [];
         patch['application.recheck'] = next.application.recheck = null;
       }
+      if (task === 'roadworthy' && decision === 'ok') patch['application.retest'] = next.application.retest = null;
       if (decision === 'unsuitable') {
         // A different vehicle needs new pictures, so the old ones no longer count
         next.files = { ...d.files };
         for (const kind of Object.keys(TASK_OF_FILE).filter((k) => TASK_OF_FILE[k] === 'vehicle' && d.files?.[k])) {
           patch[`files.${kind}`] = FieldValue.delete();
           delete next.files[kind];
+        }
+        // The roadworthy report was for the old vehicle
+        if (['sent', 'ok'].includes(taskStatus(d, 'roadworthy'))) {
+          patch['application.tasks.roadworthy'] = next.application.tasks.roadworthy = { status: 'redo', note: 'Please send the report for your different vehicle.', checkedAt: Timestamp.now(), checkedBy: by.email };
         }
       }
       const approved = allApproved(next);
@@ -938,6 +987,56 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
   }));
 
   // The 3-month vehicle check, and complaints from customers about a vehicle.
+  app.post('/api/admin/roadworthy-check', route(async (req, res) => {
+    const by = await requireAdmin(req);
+    const { driverId, decision } = req.body || {};
+    const note = text(req.body?.note, 200);
+    if (!validDriverId(driverId) || !['ok', 'redo'].includes(decision)) throw fail(400, 'Bad request');
+    if (decision === 'redo' && note.length < 3) throw fail(400, 'Please tell the driver what to fix.');
+    const ref = drivers.doc(driverId);
+    const next = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw fail(404, 'Driver not found.');
+      const d = snap.data();
+      if (testCheck(d)?.status !== 'sent') throw fail(409, 'The driver has not sent a new report yet. Reload the page.');
+      const r = d.application.retest;
+      const n = { ...d, application: { ...d.application } };
+      const patch = {};
+      if (decision === 'ok') {
+        n.application.retest = null;
+        Object.assign(patch, { roadworthyStation: r.station, roadworthyDate: r.date });
+        Object.assign(n, patch, { files: { ...d.files, roadworthy: d.files.rroadworthy } });
+        delete n.files.rroadworthy;
+        patch['files.roadworthy'] = d.files.rroadworthy;
+        patch['files.rroadworthy'] = FieldValue.delete();
+      } else n.application.retest = { status: 'redo', note, checkedAt: Timestamp.now(), checkedBy: by.email };
+      patch['application.retest'] = n.application.retest;
+      if (d.status === 'online' && whyNotReady(n)) n.status = patch.status = 'offline';
+      tx.update(ref, patch);
+      return n;
+    });
+    if (decision === 'redo') sendSms(next.phone, `KP-Logistics: Please send your yearly roadworthy report again. ${note} kplogistics.online/driver-checklist.html`, null, 'application').catch((e) => console.error('[Roadworthy check] SMS failed:', e.message));
+    res.json({ driver: adminDriverView(driverId, next) });
+  }));
+
+  // Lets one driver use one vehicle that is over the age limit, before or after they sign up.
+  app.post('/api/admin/older-vehicle', route(async (req, res) => {
+    const by = await requireAdmin(req);
+    const driverId = cleanPhone(req.body?.phone);
+    if (!driverId) throw fail(400, 'Please enter a valid South African cellphone number.');
+    const name = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(drivers.doc(driverId));
+      if (!snap.exists) {
+        tx.set(olderVehicles.doc(driverId), { by: by.email, at: Timestamp.now() });
+        return null;
+      }
+      if (!snap.data().application) throw fail(400, 'This driver joined before the age limit, so they do not need this.');
+      tx.update(drivers.doc(driverId), { olderVehicleAllowed: true });
+      return snap.data().name || 'This driver';
+    });
+    res.json({ name });
+  }));
+
   app.post('/api/admin/vehicle-check', route(async (req, res) => {
     const by = await requireAdmin(req);
     const { driverId, decision } = req.body || {};
