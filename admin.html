@@ -79,6 +79,11 @@
             <div id="driversList" class="space-y-3">
                 <p class="text-sm text-slate-400">Loading drivers...</p>
             </div>
+            <div id="oldPins" class="hidden mt-6 pt-4 border-t border-slate-200 text-sm">
+                <p class="font-bold">Old driver PINs</p>
+                <p id="oldPinsText" role="status" class="text-xs text-slate-600 mt-1"></p>
+                <button id="oldPinsBtn" class="mt-2 px-4 py-3 rounded-xl bg-slate-900 text-white font-bold">Clear old PINs</button>
+            </div>
             <form id="olderForm" class="mt-6 pt-4 border-t border-slate-200 text-sm">
                 <label for="olderPhone" class="font-bold">Allow a vehicle over 15 years old</label>
                 <p class="text-xs text-slate-600 mt-1">Only for a really well-kept vehicle. It counts for one vehicle, and works before or after the driver signs up.</p>
@@ -134,6 +139,7 @@
                 tickets = data.tickets;
                 showTickets();
                 showAdminData(data);
+                showOldPins(data.oldPins);
                 loadPay().catch((e) => { document.getElementById('payIntro').textContent = e.message; });
             } catch (e) {
                 document.getElementById('adminLoginMsg').textContent = e.message;
@@ -340,6 +346,21 @@
         document.getElementById('driverSearch').addEventListener('input', (e) => {
             const q = e.target.value.trim().toLowerCase();
             document.querySelectorAll('#driversList details').forEach((c) => { c.hidden = !c.dataset.find.includes(q); });
+        });
+
+        function showOldPins(n) {
+            document.getElementById('oldPins').classList.toggle('hidden', !n);
+            document.getElementById('oldPinsText').textContent = `${n} driver${n === 1 ? ' has a PIN' : 's have PINs'} saved the old way. Clear them, and those drivers set a new PIN by SMS the next time they log in.`;
+        }
+        document.getElementById('oldPinsBtn').addEventListener('click', async (e) => {
+            if (!confirm('Clear the old PINs? Those drivers cannot log in with them again. They set a new PIN by SMS. This cannot be undone.')) return;
+            const btn = e.target;
+            btn.disabled = true;
+            try {
+                const { count } = await adminGet('/api/admin/clear-old-pins', {});
+                document.getElementById('oldPinsText').textContent = `Done. ${count} old PIN${count === 1 ? '' : 's'} cleared.`;
+                btn.classList.add('hidden');
+            } catch (err) { btn.disabled = false; alert(err.message); }
         });
 
         document.getElementById('olderForm').addEventListener('submit', async (e) => {

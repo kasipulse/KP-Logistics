@@ -10,6 +10,7 @@ const {
   testCheck, readYear, tooOld, tooOldError, checkVehicleAge,
 } = require('../lib/application');
 const { hashSecret, verifySecret, clientIp, createLimiter } = require('../lib/security');
+const { securePins } = require('../scripts/secure-driver-pins');
 const { trackView, tripView, driverView, adminDriverView, toPlain } = require('../lib/views');
 
 const MIN_FARE_RAND = 100;
@@ -799,7 +800,16 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
       bookings: b.docs.map((s) => ({ id: s.id, ...toPlain(s.data()) })),
       drivers: d.docs.sort((x, y) => millis(y.data().createdAt) - millis(x.data().createdAt)).map((s) => adminDriverView(s.id, s.data())),
       tickets: t.docs.map((s) => ({ id: s.id, ...toPlain(s.data()) })),
+      oldPins: d.docs.filter((s) => s.data().pin !== undefined).length,
     });
+  }));
+
+  // Clears PINs saved the old way. Those drivers set a new one by SMS at their next login.
+  app.post('/api/admin/clear-old-pins', route(async (req, res) => {
+    const by = await requireAdmin(req);
+    const { count } = await securePins(db, { apply: true });
+    console.log(`[Admin] ${by.email} cleared ${count} old PINs`);
+    res.json({ count });
   }));
 
   const validDriverId = (id) => /^[A-Za-z0-9_-]{1,64}$/.test(String(id || ''));
