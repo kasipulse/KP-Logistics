@@ -8,6 +8,7 @@ const admin = require('firebase-admin');
 const { whyNotReady, dayKey, firstName } = require('./lib/driver');
 const { splitFare, calcReturnFare } = require('./lib/fare');
 const registerApi = require('./routes/api');
+const createOffers = require('./lib/offers');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -186,6 +187,23 @@ async function authDriver(req, res) {
     return null;
   }
   return db.collection('bookings').doc(ref);
+}
+
+// Rings the driver's phone, if they use the app. The SMS still goes out either way.
+async function alertDriver(driverId, data) {
+  const secretRef = db.collection('driverSecrets').doc(driverId);
+  const token = (await secretRef.get()).data()?.pushToken;
+  if (!token) return false;
+  try {
+    await admin.messaging().send({ token, data, android: { priority: 'high', ttl: 10 * 60 * 1000 } });
+    return true;
+  } catch (e) {
+    console.error('[App alert] Failed:', e.code || e.message);
+    if (e.code === 'messaging/registration-token-not-registered') {
+      await secretRef.update({ pushToken: admin.firestore.FieldValue.delete() });
+    }
+    return false;
+  }
 }
 
 async function finalizeTrip(ref) {
@@ -405,65 +423,23 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
         await bookingDoc.ref.set(
           {
             status: 'Paid',
+            dispatching: true, // see lib/offers.js
             waitRule: getWaitRule(booking.vehicleType),
             paidAt: admin.firestore.FieldValue.serverTimestamp(),
           },
           { merge: true }
         );
 
-        console.log(`[Dispatch] Searching for driver... Zone: ${booking.zone}, Vehicle: ${booking.vehicleType}`);
-
-        const driversSnap = await db.collection('drivers')
-          .where('status', '==', 'online')
-          .where('zone', '==', booking.zone)
-          .where('vehicleType', '==', booking.vehicleType)
-          .get();
-
-        let assignedDriver = null;
-
-        if (!driversSnap.empty) {
-          driversSnap.forEach(doc => {
-            const d = doc.data();
-            if (!assignedDriver && !whyNotReady(d)) assignedDriver = { id: doc.id, ...d };
-          });
-        }
-
-        let driverPhone = process.env.ADMIN_FALLBACK_PHONE || '0658177124';
-
-        if (assignedDriver) {
-          console.log(`[Dispatch] Assigned to driver: ${assignedDriver.name} (${assignedDriver.phone})`);
-          driverPhone = assignedDriver.phone;
-
-          await bookingDoc.ref.update({
-            status: 'Assigned',
-            ...driverOnBooking(assignedDriver.id, assignedDriver),
-          });
-
-          await db.collection('drivers').doc(assignedDriver.id).update({
-            status: 'busy'
-          });
-        } else {
-          console.log(`[Dispatch] No available driver found. Alerting admin.`);
-        }
-
-        const driverToken = await createDriverToken(bookingId);
+        offers.offerNext(bookingId).catch((e) => console.error('[Offers] Could not start:', bookingId, e.message));
 
         const customerMsg =
           `KP-Logistics: Paid! Ref: ${bookingRef}. ` +
           `From: ${booking.pickup} To: ${booking.dropoff} ` +
           `(${booking.vehicleType}). Fare: ${booking.estimatedFare}. ` +
-          `${assignedDriver ? `Driver ${firstName(assignedDriver.name)} assigned. ` : 'Assigning driver shortly. '}` +
+          'We are finding your driver now. ' +
           `Track: kplogistics.online/track.html?ref=${bookingId}`;
 
-        const driverMsg =
-          `${assignedDriver ? 'NEW LOAD!' : 'NO DRIVER ONLINE. Forward this to a driver, who must log in to accept.'} Ref:${bookingRef}. ` +
-          `From:${booking.pickup} To:${booking.dropoff} ` +
-          `(${booking.vehicleType}, Helpers:${booking.assistantCount || booking.assistantsRequested || 0}). ` +
-          `Client:${booking.phone}. Fare:${booking.estimatedFare}. ` +
-          `Open: kplogistics.online/driver-update.html?ref=${bookingId}&t=${driverToken}`;
-
         await sendSmsInternal(booking.phone, customerMsg, bookingId, 'customer');
-        await sendSmsInternal(driverPhone, driverMsg, bookingId, 'driver');
 
         if (booking.clientEmail) {
           sendConfirmationEmail(booking.clientEmail, {
@@ -555,9 +531,15 @@ app.get('/robots.txt', (req, res) => {
 // ─────────────────────────────────────────────────────────────
 // 4. Login, booking, tracking and admin API (routes/api.js)
 // ─────────────────────────────────────────────────────────────
+const offers = createOffers({
+  admin, db, alertDriver, driverOnBooking, createDriverToken,
+  sendSms: sendSmsInternal, distanceKm: getDistanceFromLatLonInKm,
+  officePhone: process.env.ADMIN_FALLBACK_PHONE || '0658177124',
+});
 const api = registerApi(app, {
+  offers,
   admin, db, authDriver, isValidRef, normalisePhone,
-  sendSms: sendSmsInternal,
+  sendSms: sendSmsInternal, alertDriver,
   storageBucket: STORAGE_BUCKET,
 });
 
@@ -609,6 +591,8 @@ app.post('/api/driver/action', async (req, res) => {
           if (!driver) throw httpErr(401, 'Driver account not found.');
           if (whyNotReady(driver)) throw httpErr(403, whyNotReady(driver));
           if (driver.status === 'busy') throw httpErr(409, 'Please finish your current trip first.');
+          if (offers.isLive(b.offer) && b.offer.driverId !== acceptingId) throw httpErr(409, 'Another driver is looking at this trip. Try again in a few minutes.');
+          Object.assign(patch, { dispatching: false, offer: admin.firestore.FieldValue.delete() });
           if (driver.vehicleType !== b.vehicleType) throw httpErr(403, 'This trip needs a different vehicle type.');
           Object.assign(patch, driverOnBooking(acceptingId, driver));
           outcome.sms = `KP-Logistics: ${firstName(driver.name) || 'Your driver'} is assigned to your trip. Track: kplogistics.online/track.html?ref=${bookingRef.id}`;
@@ -668,7 +652,7 @@ app.post('/api/driver/action', async (req, res) => {
       }
 
       tx.update(bookingRef, patch);
-      if (driverRef) tx.update(driverRef, { status: 'busy' });
+      if (driverRef) tx.update(driverRef, { status: 'busy', offer: admin.firestore.FieldValue.delete() });
     });
 
     if (outcome.finalize) await finalizeTrip(bookingRef.id);
@@ -683,9 +667,42 @@ app.post('/api/driver/action', async (req, res) => {
   }
 });
 
-app.post('/api/driver/location', async (req, res) => {
+// The app keeps sending the location while the phone is locked. This key lets it do only that, for one trip.
+app.post('/api/driver/location-key', async (req, res) => {
   try {
     const bookingRef = await authDriver(req, res);
+    if (!bookingRef) return;
+    const secretRef = db.collection('bookingSecrets').doc(bookingRef.id);
+    const key = await db.runTransaction(async (tx) => {
+      const old = (await tx.get(secretRef)).data()?.locationKey;
+      if (old) return old;
+      const made = crypto.randomBytes(24).toString('hex');
+      tx.set(secretRef, { locationKey: made }, { merge: true });
+      return made;
+    });
+    return res.json({ key });
+  } catch (err) {
+    console.error('Location key error:', err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+async function authLocation(req, res) {
+  const { ref, locationKey } = req.body || {};
+  if (!locationKey) return authDriver(req, res);
+  const saved = isValidRef(ref) ? (await db.collection('bookingSecrets').doc(ref).get()).data()?.locationKey : null;
+  const a = Buffer.from(String(locationKey));
+  const b = Buffer.from(String(saved || ''));
+  if (!saved || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    res.status(401).json({ error: 'Location sharing is not allowed for this trip.' });
+    return null;
+  }
+  return db.collection('bookings').doc(ref);
+}
+
+app.post('/api/driver/location', async (req, res) => {
+  try {
+    const bookingRef = await authLocation(req, res);
     if (!bookingRef) return;
 
     const lat = Number(req.body.lat);
@@ -874,7 +891,7 @@ async function sendConfirmationEmail(clientEmail, bookingData) {
     html: `
       <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px;">
         <h2 style="color: #f97316; margin-top: 0;">KP Logistics - Booking Confirmation</h2>
-        <p>Thank you for booking with KP Logistics. Your driver has been assigned and your load is secured.</p>
+        <p>Thank you for booking with KP Logistics. We are finding your driver now, and will SMS you when one accepts.</p>
         <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;">
         <p><strong>Reference Code:</strong> ${escapeHtml(bookingData.paymentReference)}</p>
         <p><strong>Vehicle Type:</strong> ${escapeHtml(String(bookingData.vehicleType || '').toUpperCase())}</p>
@@ -1066,4 +1083,7 @@ app.get('*', (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`KP Logistics Web Service listening on port ${PORT}`));
+app.listen(PORT, () => {
+  console.log(`KP Logistics Web Service listening on port ${PORT}`);
+  offers.start();
+});

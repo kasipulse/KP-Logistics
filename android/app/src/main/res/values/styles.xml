@@ -1,0 +1,10 @@
+<resources>
+    <color name="orange">#FF7A1A</color>
+    <color name="ink">#131A28</color>
+    <style name="Theme.KP" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/orange</item>
+        <item name="android:colorAccent">@color/orange</item>
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

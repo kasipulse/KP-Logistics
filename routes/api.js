@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const { pipeline } = require('stream/promises');
 const express = require('express');
-const { BASE_PRICES, WEIGHT_PREMIUMS, ZONES, MAX_HELPERS, has, calcBookingFare, fareConfig } = require('../lib/fare');
+const { BASE_PRICES, WEIGHT_PREMIUMS, ZONES, MAX_HELPERS, has, calcBookingFare, splitFare, fareConfig } = require('../lib/fare');
 const { whyNotReady, dayKey } = require('../lib/driver');
 const { nextPayday, payableUntil, cents, finishedDay, isOwed } = require('../lib/payout');
 const {
@@ -28,7 +28,7 @@ const WEAK_PINS = new Set(['1234', '4321', '0123', '1212', '2580']);
 const PHOTO_KINDS = { profile: 'photoUrl', vehicle: 'vehiclePhotoUrl' };
 const DOCUMENT_KINDS = ['id', 'license', 'bank', 'disc', 'pdp', 'vehicle360', 'vfront', 'vback', 'vleft', 'vright', 'vload', 'owner', 'roadworthy', 'regcert', 'rroadworthy'];
 
-module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, sendSms, normalisePhone, storageBucket }) {
+module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, sendSms, alertDriver, offers, normalisePhone, storageBucket }) {
   const { FieldValue, Timestamp } = admin.firestore;
   const drivers = db.collection('drivers');
   const secrets = db.collection('driverSecrets');
@@ -82,6 +82,7 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
 
   // ── Driver sign-up, login and PIN reset ────────────────────
   const registerLimit = createLimiter(10, 3600 * 1000);
+  const alertTests = createLimiter(5, 10 * 60 * 1000);
   const loginLimit = createLimiter(50, 15 * 60 * 1000);
   const codeLimit = createLimiter(10, 3600 * 1000);
 
@@ -353,7 +354,27 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     const driverId = await requireDriver(req);
     const snap = await drivers.doc(driverId).get();
     if (!snap.exists) throw fail(401, 'Driver account not found.');
-    res.json({ driver: driverView(snap.data()), activeTrip: await findActiveTrip(driverId) });
+    res.json({ driver: driverView(snap.data()), activeTrip: await findActiveTrip(driverId), offer: await openOffer(snap.data()) });
+  }));
+
+  // What a driver needs to decide. The customer's phone number comes after accepting.
+  async function openOffer(d) {
+    if (!offers.isLive(d.offer)) return null;
+    const b = (await bookings.doc(d.offer.ref).get()).data();
+    if (b?.status !== 'Paid') return null;
+    const { tripNet } = splitFare(Number(String(b.estimatedFare || '').replace(/[^0-9.]/g, '')) || 0, b.helperRand);
+    return {
+      ref: d.offer.ref, pickup: b.pickup || '', dropoff: b.dropoff || '', distance: b.estimatedDistanceKm || null,
+      helpers: b.assistantCount || b.assistantsRequested || 0, earn: tripNet,
+      seconds: Math.max(1, Math.round((d.offer.until.toMillis() - Date.now()) / 1000)),
+    };
+  }
+  app.post('/api/driver/offer', route(async (req, res) => {
+    const driverId = await requireDriver(req);
+    const { ref, accept } = req.body || {};
+    if (!isValidRef(ref) || typeof accept !== 'boolean') throw fail(400, 'Bad request');
+    await offers.answer(driverId, ref, accept);
+    res.json({ ok: true });
   }));
 
   // ── Wallet, earnings and tickets ───────────────────────────
@@ -440,6 +461,29 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     res.json(toPlain({ tickets: list }));
   }));
 
+  // The app gives us the address of this phone, so a new trip can ring it. No token means: stop ringing this phone.
+  app.post('/api/driver/push-token', route(async (req, res) => {
+    const driverId = await requireDriver(req);
+    const token = String(req.body?.token || '');
+    if (token && !/^[\w:.-]{20,1000}$/.test(token)) throw fail(400, 'Bad request');
+    if (token) {
+      // If someone else used this phone before, their trips must not ring here
+      const others = await secrets.where('pushToken', '==', token).get();
+      await Promise.all(others.docs.filter((s) => s.id !== driverId).map((s) => s.ref.update({ pushToken: FieldValue.delete() })));
+    }
+    await secrets.doc(driverId).set({ pushToken: token || FieldValue.delete() }, { merge: true });
+    res.json({ ok: true });
+  }));
+
+  app.post('/api/driver/push-test', route(async (req, res) => {
+    const driverId = await requireDriver(req);
+    if (alertTests.blocked(driverId)) throw fail(429, 'Please wait a few minutes before you test again.');
+    alertTests.hit(driverId);
+    await new Promise((r) => setTimeout(r, 4000)); // time to lock the phone
+    if (!(await alertDriver(driverId, { type: 'test' }))) throw fail(409, 'We could not reach this phone. Close the app, open it and try again.');
+    res.json({ ok: true });
+  }));
+
   app.post('/api/driver/status', route(async (req, res) => {
     const driverId = await requireDriver(req);
     const online = req.body?.online === true;
@@ -449,7 +493,7 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
       throw fail(400, 'Please allow location access to go online.');
     }
     if (await findActiveTrip(driverId)) throw fail(409, 'Please finish your current trip first.');
-    await db.runTransaction(async (tx) => {
+    const open = await db.runTransaction(async (tx) => {
       const snap = await tx.get(drivers.doc(driverId));
       if (!snap.exists) throw fail(401, 'Driver account not found.');
       const d = snap.data();
@@ -457,7 +501,10 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
       tx.update(drivers.doc(driverId), online
         ? { status: 'online', lat, lng, lastPing: Timestamp.now() }
         : { status: 'offline' });
+      return d.offer;
     });
+    // Going offline while a trip is offered means no
+    if (!online && offers.isLive(open)) await offers.answer(driverId, open.ref, false).catch(() => {});
     res.json({ ok: true });
   }));
 

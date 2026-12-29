@@ -142,6 +142,14 @@
       </div>
     </div>
 
+    <!-- Only in the Android app -->
+    <div id="appCard" class="hidden bg-white rounded-3xl p-5 shadow-sm border border-slate-200/60 space-y-3">
+      <p id="appTitle" class="text-sm font-bold text-slate-900"></p>
+      <p id="appText" class="text-sm text-slate-600"></p>
+      <button id="appBtn" class="hidden w-full bg-orange-600 text-white font-bold py-3 rounded-xl text-sm disabled:opacity-60"></button>
+      <p id="appMsg" role="status" class="hidden text-sm text-slate-700"></p>
+    </div>
+
     <!-- Drivers from the new sign-up -->
     <a id="checklistCard" href="driver-checklist.html" class="hidden bg-white rounded-3xl p-5 shadow-sm border border-slate-200/60 flex items-center justify-between">
       <div>
@@ -255,6 +263,25 @@
     </a>
   </main>
 
+    <!-- A trip that waits for an answer -->
+    <div id="offerBox" class="hidden fixed inset-0 z-[60] bg-slate-900 text-white flex flex-col justify-between p-6 overflow-y-auto" role="alertdialog" aria-labelledby="offerTitle">
+      <div class="flex items-center justify-between">
+        <p id="offerTitle" class="text-2xl font-black">New trip</p>
+        <p id="offerClock" class="text-2xl font-black text-orange-400 tabular-nums" aria-live="off"></p>
+      </div>
+      <div class="space-y-5 py-6">
+        <div><p class="text-sm text-slate-300">You earn</p><p id="offerEarn" class="text-5xl font-black"></p></div>
+        <div><p class="text-sm text-slate-300">Pickup</p><p id="offerPickup" class="text-lg font-bold"></p></div>
+        <div><p class="text-sm text-slate-300">Drop-off</p><p id="offerDropoff" class="text-lg font-bold"></p></div>
+        <p id="offerMore" class="text-base text-slate-200"></p>
+      </div>
+      <div class="space-y-3">
+        <button id="offerYes" class="w-full bg-emerald-600 text-white font-black py-5 rounded-2xl text-lg disabled:opacity-60">Accept trip</button>
+        <button id="offerNo" class="w-full border-2 border-slate-500 text-white font-bold py-4 rounded-2xl text-base disabled:opacity-60">Decline</button>
+        <p class="text-sm text-slate-300 text-center">If you decline, we ask another driver.</p>
+      </div>
+    </div>
+
   <!-- Bottom Nav -->
   <nav class="fixed bottom-0 w-full bg-white border-t border-slate-200 py-2 pb-safe flex justify-around items-center z-50">
     <a href="driver-portal.html" class="flex flex-col items-center p-2 text-orange-500">
@@ -269,7 +296,7 @@
   </nav>
 
   <script type="module">
-    import { onDriver, isLoggedIn, logOut, apiGet, apiPost, uploadFile, shrinkPhoto, startSession } from "./driver-session.js";
+    import { inApp, tellApp, fromApp, onDriver, isLoggedIn, logOut, apiGet, apiPost, uploadFile, shrinkPhoto, startSession } from "./driver-session.js";
 
     let isOnline = false;
     let driverData = {};
@@ -333,25 +360,126 @@
         phone: byId('resetPhone').value.trim(), code: byId('resetCode').value.trim(), pin: byId('resetPin').value.trim()
       })));
 
+    // --- ANDROID APP: alerts, location and battery on this phone ---
+    let appStep = null, sentToken = null;
+    const APP_STEPS = {
+      permissions: ['Set up this phone', 'Allow notifications, so a new trip can ring. Allow location while you use the app, so the customer can follow the trip.', 'Set up'],
+      battery: ['One more step', 'Some phones stop apps to save battery, and then a trip may not ring. Find KP Driver in the list and choose "Unrestricted" or "Don\'t optimise".', 'Open battery settings'],
+      test: ['Trip alerts are on', 'New trips ring on this phone, even when it is locked.', 'Test the alert']
+    };
+    async function renderApp(m) {
+      if (m.push === 'ready' && m.token && m.token !== sentToken && isLoggedIn()) {
+        sentToken = m.token;
+        try { await apiPost('/api/driver/push-token', { token: m.token }); } catch (e) { sentToken = null; }
+      }
+      appStep = !m.notifications || !m.location ? 'permissions' : m.push === 'off' ? null : !m.battery ? 'battery' : m.push === 'ready' && sentToken ? 'test' : null;
+      const [title, text, button] = APP_STEPS[appStep] || ['This phone is set up', 'We will SMS you new trips. Ringing alerts are not on yet.', ''];
+      byId('appTitle').textContent = title;
+      byId('appText').textContent = text;
+      byId('appBtn').textContent = button;
+      byId('appBtn').classList.toggle('hidden', !button);
+      byId('appCard').classList.remove('hidden');
+    }
+    fromApp('status', renderApp);
+    byId('appBtn').addEventListener('click', async () => {
+      if (appStep !== 'test') return tellApp(appStep);
+      byId('appBtn').disabled = true;
+      byId('appMsg').textContent = 'Lock your phone now. It should ring in a few seconds.';
+      byId('appMsg').classList.remove('hidden');
+      try { await apiPost('/api/driver/push-test'); byId('appMsg').textContent = 'We sent the alert. If it did not ring, turn up the alarm volume and check your battery settings.'; } catch (e) { byId('appMsg').textContent = e.message; }
+      byId('appBtn').disabled = false;
+    });
+
+    // --- TRIP OFFERS ---
+    let offer = null, offerEnds = 0, offerTimer = null, sound = null, answered = null;
+    // The Android app rings by itself. A browser may only beep after the driver has tapped something on the page.
+    document.addEventListener('pointerdown', () => { if (!inApp && !sound && window.AudioContext) sound = new AudioContext(); }, { once: true });
+    function beep() {
+      if (!sound) return;
+      sound.resume();
+      [784, 988, 1319].forEach((hz, i) => {
+        const o = sound.createOscillator(), g = sound.createGain(), at = sound.currentTime + i * 0.18;
+        o.frequency.value = hz;
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.exponentialRampToValueAtTime(0.6, at + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
+        o.connect(g).connect(sound.destination);
+        o.start(at); o.stop(at + 0.32);
+      });
+    }
+    function showOffer(o) {
+      if (!o || o.ref === answered) return offer && closeOffer();
+      offerEnds = Date.now() + o.seconds * 1000;
+      if (offer?.ref === o.ref) return;
+      offer = o;
+      byId('offerEarn').textContent = `R ${o.earn.toFixed(2)}`;
+      byId('offerPickup').textContent = o.pickup;
+      byId('offerDropoff').textContent = o.dropoff;
+      byId('offerMore').textContent = [o.distance && `Distance: ${/km/i.test(o.distance) ? o.distance : o.distance + ' km'}`, o.helpers ? `Bring ${o.helpers} helper${o.helpers > 1 ? 's' : ''}. Their money is in this price.` : 'No helpers needed'].filter(Boolean).join('. ');
+      byId('offerYes').disabled = byId('offerNo').disabled = false;
+      byId('offerBox').classList.remove('hidden');
+      byId('offerYes').focus({ preventScroll: true });
+      tellApp('ring', { ref: o.ref, pickup: o.pickup, dropoff: o.dropoff, seconds: o.seconds });
+      let n = 0;
+      const tick = () => {
+        const left = Math.ceil((offerEnds - Date.now()) / 1000);
+        if (left <= 0) return closeOffer();
+        byId('offerClock').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+        if (n++ % 2 === 0) { beep(); navigator.vibrate?.([300, 150, 300]); }
+      };
+      clearInterval(offerTimer);
+      offerTimer = setInterval(tick, 1000);
+      tick();
+    }
+    function closeOffer() {
+      clearInterval(offerTimer);
+      offer = null;
+      tellApp('quiet');
+      byId('offerBox').classList.add('hidden');
+    }
+    async function answerOffer(accept) {
+      const { ref } = offer;
+      byId('offerYes').disabled = byId('offerNo').disabled = true;
+      tellApp('quiet');
+      clearInterval(offerTimer);
+      try {
+        await apiPost('/api/driver/offer', { ref, accept });
+        answered = ref;
+        if (accept) { location.href = `driver-update.html?ref=${encodeURIComponent(ref)}`; return; }
+      } catch (e) {
+        alert(e.message);
+        if (!e.status) { const again = offer; offer = null; if (again && offerEnds > Date.now()) showOffer({ ...again, seconds: (offerEnds - Date.now()) / 1000 }); return; } // no signal: let them try again
+      }
+      closeOffer();
+      refresh();
+    }
+    byId('offerYes').addEventListener('click', () => answerOffer(true));
+    byId('offerNo').addEventListener('click', () => answerOffer(false));
+    fromApp('offer', () => refresh());
+
     // --- 2. APP STARTUP ---
     onDriver((user) => {
       clearInterval(refreshTimer);
-      if (!user) { showLogin(); return; }
+      if (!user) { sentToken = null; byId('appCard').classList.add('hidden'); showLogin(); return; }
       // Opened from a trip link: go back to that trip
       const back = sessionStorage.getItem('kp_after_login');
       sessionStorage.removeItem('kp_after_login');
       if (back && (back.startsWith(location.origin + '/driver-update.html?') || back.startsWith(location.origin + '/driver-wallet.html') || back.startsWith(location.origin + '/driver-checklist.html'))) { location.replace(back); return; }
       loginModal.classList.add('hidden');
       refresh();
-      refreshTimer = setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+      tellApp('status');
+      let turn = 0;
+      // Look more often while online, so a trip shows quickly
+      refreshTimer = setInterval(() => { if (!document.hidden && (isOnline || turn++ % 3 === 0)) refresh(); }, 4000);
     });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && isLoggedIn()) refresh(); });
 
     async function refresh() {
       try {
-        const { driver, activeTrip } = await apiGet('/api/driver/me');
+        const { driver, activeTrip, offer: open } = await apiGet('/api/driver/me');
         driverData = driver;
         renderDriver();
+        showOffer(open);
         activeTripAlert.classList.toggle('hidden', !activeTrip);
         activeTripAlert.onclick = () => { window.location.href = `driver-update.html?ref=${encodeURIComponent(activeTrip)}`; };
       } catch (e) {

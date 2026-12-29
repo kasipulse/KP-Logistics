@@ -116,7 +116,7 @@
       <a id="navBtn" href="#" target="_blank" rel="noopener" class="w-full bg-white text-slate-900 font-black py-3 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center space-x-2">
         <i class="fa-solid fa-diamond-turn-right"></i><span id="navLabel">Navigate in Google Maps</span>
       </a>
-      <p class="text-[10px] text-slate-500 leading-snug">Your location is shared with the customer automatically while you are on this trip. Keep this screen open while driving; sharing pauses if the phone locks or you switch apps.</p>
+      <p id="locHint" class="text-[10px] text-slate-500 leading-snug">Your location is shared with the customer automatically while you are on this trip. Keep this screen open while driving; sharing pauses if the phone locks or you switch apps.</p>
     </div>
 
     <!-- Client contact -->
@@ -210,7 +210,7 @@
   </main>
 
   <script type="module">
-    import { onDriver, isLoggedIn, apiPost, TICKET_TYPES } from "./driver-session.js";
+    import { inApp, tellApp, fromApp, onDriver, isLoggedIn, apiPost, TICKET_TYPES } from "./driver-session.js";
 
     const $ = (id) => document.getElementById(id);
     const params = new URLSearchParams(location.search);
@@ -350,8 +350,26 @@
         setLocStatus('Waiting for GPS…', false);
       }
     }
+    // In the Android app, the phone itself keeps sharing, also while it is locked
+    async function startAppSharing() {
+      sharing = true;
+      setLocStatus('Starting…', false);
+      try {
+        const { key } = await api('/api/driver/location-key', {});
+        tellApp('startTrip', { ref, key });
+      } catch (e) { sharing = false; permissionAsked = false; setLocStatus('Could not start sharing. Trying again…', false); }
+    }
+    fromApp('sharing', (m) => {
+      if (m.state === 'on') setLocStatus('Sharing · ' + new Date(m.at).toLocaleTimeString(), true);
+      else if (m.state === 'offline') setLocStatus('No signal. Trying again…', false);
+      else if (m.state === 'denied') setLocStatus('Allow location for KP Driver in your phone settings', false);
+      else if (m.state === 'nogps') setLocStatus('Turn on location on your phone', false);
+    });
+    if (inApp) $('locHint').textContent = 'The customer sees your location until the trip is done, also when your phone is locked or you use Google Maps.';
+
     function startSharing() {
       if (sharing || !canAct()) return;
+      if (inApp) return startAppSharing();
       if (!('geolocation' in navigator)) { showToast('This device does not support location', false); return; }
       sharing = true;
       setLocStatus('Starting…', false);
@@ -361,6 +379,7 @@
       acquireWakeLock();
     }
     function stopSharing() {
+      tellApp('stopTrip');
       if (watchId !== null) navigator.geolocation.clearWatch(watchId);
       watchId = null;
       sharing = false;
@@ -515,7 +534,7 @@
         if (!sharing && canAct() && !permissionAsked && status !== 'Assigned') {
           permissionAsked = true;
           // Request permission first (silent if already granted)
-          if (navigator.permissions && navigator.permissions.query) {
+          if (!inApp && navigator.permissions && navigator.permissions.query) {
             navigator.permissions.query({ name: 'geolocation' }).then((perm) => {
               if (perm.state === 'granted' || perm.state === 'prompt') {
                 startSharing();
@@ -526,7 +545,7 @@
           }
         }
       } else {
-        if (sharing) stopSharing();
+        if (sharing || inApp) stopSharing();
       }
 
       updateWaitCard();
@@ -551,7 +570,7 @@
     $('reportType').innerHTML = TICKET_TYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
     $('btnReport').addEventListener('click', () => $('reportForm').classList.toggle('hidden'));
     $('walletLink').addEventListener('click', (e) => {
-      if (sharing && !confirm('The customer stops seeing your location while you are off this page. Open your wallet?')) e.preventDefault();
+      if (sharing && !inApp && !confirm('The customer stops seeing your location while you are off this page. Open your wallet?')) e.preventDefault();
     });
     $('reportForm').addEventListener('submit', async (e) => {
       e.preventDefault();

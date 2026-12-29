@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">KP Driver</string>
+    <string name="offline_title">No connection</string>
+    <string name="offline_text">Check your data or Wi-Fi, then try again.</string>
+    <string name="retry">Try again</string>
+    <string name="trip_channel">New trips</string>
+    <string name="trip_channel_about">Rings when you get a new trip</string>
+    <string name="sharing_channel">Location sharing</string>
+    <string name="sharing_channel_about">Shows while the customer can see where you are</string>
+    <string name="new_trip">New trip for you</string>
+    <string name="new_trip_locked">Open KP Driver to see it</string>
+    <string name="open_offer">Accept or decline</string>
+    <string name="test_title">Test alert</string>
+    <string name="test_text">This is how a new trip will ring.</string>
+    <string name="stop">Stop</string>
+    <string name="sharing_title">You are on a trip</string>
+    <string name="sharing_text">The customer can see your location until the trip is done.</string>
+</resources>
