@@ -142,6 +142,14 @@
       </div>
     </div>
 
+    <!-- Only in the Android app -->
+    <div id="appCard" class="hidden bg-white rounded-3xl p-5 shadow-sm border border-slate-200/60 space-y-3">
+      <p id="appTitle" class="text-sm font-bold text-slate-900"></p>
+      <p id="appText" class="text-sm text-slate-600"></p>
+      <button id="appBtn" class="hidden w-full bg-orange-600 text-white font-bold py-3 rounded-xl text-sm disabled:opacity-60"></button>
+      <p id="appMsg" role="status" class="hidden text-sm text-slate-700"></p>
+    </div>
+
     <!-- Drivers from the new sign-up -->
     <a id="checklistCard" href="driver-checklist.html" class="hidden bg-white rounded-3xl p-5 shadow-sm border border-slate-200/60 flex items-center justify-between">
       <div>
@@ -269,7 +277,7 @@
   </nav>
 
   <script type="module">
-    import { onDriver, isLoggedIn, logOut, apiGet, apiPost, uploadFile, shrinkPhoto, startSession } from "./driver-session.js";
+    import { inApp, tellApp, fromApp, onDriver, isLoggedIn, logOut, apiGet, apiPost, uploadFile, shrinkPhoto, startSession } from "./driver-session.js";
 
     let isOnline = false;
     let driverData = {};
@@ -333,16 +341,47 @@
         phone: byId('resetPhone').value.trim(), code: byId('resetCode').value.trim(), pin: byId('resetPin').value.trim()
       })));
 
+    // --- ANDROID APP: alerts, location and battery on this phone ---
+    let appStep = null, sentToken = null;
+    const APP_STEPS = {
+      permissions: ['Set up this phone', 'Allow notifications, so a new trip can ring. Allow location while you use the app, so the customer can follow the trip.', 'Set up'],
+      battery: ['One more step', 'Some phones stop apps to save battery, and then a trip may not ring. Find KP Driver in the list and choose "Unrestricted" or "Don\'t optimise".', 'Open battery settings'],
+      test: ['Trip alerts are on', 'New trips ring on this phone, even when it is locked.', 'Test the alert']
+    };
+    async function renderApp(m) {
+      if (m.push === 'ready' && m.token && m.token !== sentToken && isLoggedIn()) {
+        sentToken = m.token;
+        try { await apiPost('/api/driver/push-token', { token: m.token }); } catch (e) { sentToken = null; }
+      }
+      appStep = !m.notifications || !m.location ? 'permissions' : m.push === 'off' ? null : !m.battery ? 'battery' : m.push === 'ready' && sentToken ? 'test' : null;
+      const [title, text, button] = APP_STEPS[appStep] || ['This phone is set up', 'We will SMS you new trips. Ringing alerts are not on yet.', ''];
+      byId('appTitle').textContent = title;
+      byId('appText').textContent = text;
+      byId('appBtn').textContent = button;
+      byId('appBtn').classList.toggle('hidden', !button);
+      byId('appCard').classList.remove('hidden');
+    }
+    fromApp('status', renderApp);
+    byId('appBtn').addEventListener('click', async () => {
+      if (appStep !== 'test') return tellApp(appStep);
+      byId('appBtn').disabled = true;
+      byId('appMsg').textContent = 'Lock your phone now. It should ring in a few seconds.';
+      byId('appMsg').classList.remove('hidden');
+      try { await apiPost('/api/driver/push-test'); byId('appMsg').textContent = 'We sent the alert. If it did not ring, turn up the alarm volume and check your battery settings.'; } catch (e) { byId('appMsg').textContent = e.message; }
+      byId('appBtn').disabled = false;
+    });
+
     // --- 2. APP STARTUP ---
     onDriver((user) => {
       clearInterval(refreshTimer);
-      if (!user) { showLogin(); return; }
+      if (!user) { sentToken = null; byId('appCard').classList.add('hidden'); showLogin(); return; }
       // Opened from a trip link: go back to that trip
       const back = sessionStorage.getItem('kp_after_login');
       sessionStorage.removeItem('kp_after_login');
       if (back && (back.startsWith(location.origin + '/driver-update.html?') || back.startsWith(location.origin + '/driver-wallet.html') || back.startsWith(location.origin + '/driver-checklist.html'))) { location.replace(back); return; }
       loginModal.classList.add('hidden');
       refresh();
+      tellApp('status');
       refreshTimer = setInterval(() => { if (!document.hidden) refresh(); }, 10000);
     });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && isLoggedIn()) refresh(); });

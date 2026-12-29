@@ -14,7 +14,25 @@ localStorage.removeItem('kp_driver_id'); // left over from the old login
 
 export const onDriver = (callback) => onAuthStateChanged(auth, callback);
 export const isLoggedIn = () => !!auth.currentUser;
-export const logOut = () => signOut(auth);
+// The Android app adds KPApp to our pages. In a normal browser there is none, and all of this does nothing.
+const listeners = {};
+if (window.KPApp) {
+  window.KPApp.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    (listeners[m.type] || []).forEach((fn) => fn(m));
+  };
+}
+export const inApp = !!window.KPApp;
+export const tellApp = (type, data = {}) => { if (inApp) window.KPApp.postMessage(JSON.stringify({ ...data, type })); };
+export const fromApp = (type, fn) => { (listeners[type] ||= []).push(fn); };
+
+export async function logOut() {
+  if (inApp) {
+    await apiPost('/api/driver/push-token', { token: '' }).catch(() => {});
+    tellApp('logout');
+  }
+  return signOut(auth);
+}
 
 async function send(path, options) {
   const headers = { ...options.headers };

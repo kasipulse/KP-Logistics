@@ -28,7 +28,7 @@ const WEAK_PINS = new Set(['1234', '4321', '0123', '1212', '2580']);
 const PHOTO_KINDS = { profile: 'photoUrl', vehicle: 'vehiclePhotoUrl' };
 const DOCUMENT_KINDS = ['id', 'license', 'bank', 'disc', 'pdp', 'vehicle360', 'vfront', 'vback', 'vleft', 'vright', 'vload', 'owner', 'roadworthy', 'regcert', 'rroadworthy'];
 
-module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, sendSms, normalisePhone, storageBucket }) {
+module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, sendSms, alertDriver, normalisePhone, storageBucket }) {
   const { FieldValue, Timestamp } = admin.firestore;
   const drivers = db.collection('drivers');
   const secrets = db.collection('driverSecrets');
@@ -82,6 +82,7 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
 
   // ── Driver sign-up, login and PIN reset ────────────────────
   const registerLimit = createLimiter(10, 3600 * 1000);
+  const alertTests = createLimiter(5, 10 * 60 * 1000);
   const loginLimit = createLimiter(50, 15 * 60 * 1000);
   const codeLimit = createLimiter(10, 3600 * 1000);
 
@@ -438,6 +439,29 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
       .sort((x, y) => millis(y.createdAt) - millis(x.createdAt)).slice(0, 50)
       .map(({ id, ref, category, message, status, reply = null, createdAt }) => ({ id, ref, category, message, status, reply, createdAt }));
     res.json(toPlain({ tickets: list }));
+  }));
+
+  // The app gives us the address of this phone, so a new trip can ring it. No token means: stop ringing this phone.
+  app.post('/api/driver/push-token', route(async (req, res) => {
+    const driverId = await requireDriver(req);
+    const token = String(req.body?.token || '');
+    if (token && !/^[\w:.-]{20,1000}$/.test(token)) throw fail(400, 'Bad request');
+    if (token) {
+      // If someone else used this phone before, their trips must not ring here
+      const others = await secrets.where('pushToken', '==', token).get();
+      await Promise.all(others.docs.filter((s) => s.id !== driverId).map((s) => s.ref.update({ pushToken: FieldValue.delete() })));
+    }
+    await secrets.doc(driverId).set({ pushToken: token || FieldValue.delete() }, { merge: true });
+    res.json({ ok: true });
+  }));
+
+  app.post('/api/driver/push-test', route(async (req, res) => {
+    const driverId = await requireDriver(req);
+    if (alertTests.blocked(driverId)) throw fail(429, 'Please wait a few minutes before you test again.');
+    alertTests.hit(driverId);
+    await new Promise((r) => setTimeout(r, 4000)); // time to lock the phone
+    if (!(await alertDriver(driverId, { type: 'test' }))) throw fail(409, 'We could not reach this phone. Close the app, open it and try again.');
+    res.json({ ok: true });
   }));
 
   app.post('/api/driver/status', route(async (req, res) => {

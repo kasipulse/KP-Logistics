@@ -188,6 +188,23 @@ async function authDriver(req, res) {
   return db.collection('bookings').doc(ref);
 }
 
+// Rings the driver's phone, if they use the app. The SMS still goes out either way.
+async function alertDriver(driverId, data) {
+  const secretRef = db.collection('driverSecrets').doc(driverId);
+  const token = (await secretRef.get()).data()?.pushToken;
+  if (!token) return false;
+  try {
+    await admin.messaging().send({ token, data, android: { priority: 'high', ttl: 10 * 60 * 1000 } });
+    return true;
+  } catch (e) {
+    console.error('[App alert] Failed:', e.code || e.message);
+    if (e.code === 'messaging/registration-token-not-registered') {
+      await secretRef.update({ pushToken: admin.firestore.FieldValue.delete() });
+    }
+    return false;
+  }
+}
+
 async function finalizeTrip(ref) {
   const bookingRef = db.collection('bookings').doc(ref);
   await db.runTransaction(async (tx) => {
@@ -447,6 +464,10 @@ app.post('/api/webhooks/yoco', express.raw({ type: 'application/json' }), async 
         }
 
         const driverToken = await createDriverToken(bookingId);
+        if (assignedDriver) {
+          alertDriver(assignedDriver.id, { type: 'trip', ref: bookingId, pickup: String(booking.pickup || ''), dropoff: String(booking.dropoff || '') })
+            .catch((e) => console.error('[App alert]', e.message));
+        }
 
         const customerMsg =
           `KP-Logistics: Paid! Ref: ${bookingRef}. ` +
@@ -557,7 +578,7 @@ app.get('/robots.txt', (req, res) => {
 // ─────────────────────────────────────────────────────────────
 const api = registerApi(app, {
   admin, db, authDriver, isValidRef, normalisePhone,
-  sendSms: sendSmsInternal,
+  sendSms: sendSmsInternal, alertDriver,
   storageBucket: STORAGE_BUCKET,
 });
 
@@ -683,9 +704,42 @@ app.post('/api/driver/action', async (req, res) => {
   }
 });
 
-app.post('/api/driver/location', async (req, res) => {
+// The app keeps sending the location while the phone is locked. This key lets it do only that, for one trip.
+app.post('/api/driver/location-key', async (req, res) => {
   try {
     const bookingRef = await authDriver(req, res);
+    if (!bookingRef) return;
+    const secretRef = db.collection('bookingSecrets').doc(bookingRef.id);
+    const key = await db.runTransaction(async (tx) => {
+      const old = (await tx.get(secretRef)).data()?.locationKey;
+      if (old) return old;
+      const made = crypto.randomBytes(24).toString('hex');
+      tx.set(secretRef, { locationKey: made }, { merge: true });
+      return made;
+    });
+    return res.json({ key });
+  } catch (err) {
+    console.error('Location key error:', err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+async function authLocation(req, res) {
+  const { ref, locationKey } = req.body || {};
+  if (!locationKey) return authDriver(req, res);
+  const saved = isValidRef(ref) ? (await db.collection('bookingSecrets').doc(ref).get()).data()?.locationKey : null;
+  const a = Buffer.from(String(locationKey));
+  const b = Buffer.from(String(saved || ''));
+  if (!saved || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    res.status(401).json({ error: 'Location sharing is not allowed for this trip.' });
+    return null;
+  }
+  return db.collection('bookings').doc(ref);
+}
+
+app.post('/api/driver/location', async (req, res) => {
+  try {
+    const bookingRef = await authLocation(req, res);
     if (!bookingRef) return;
 
     const lat = Number(req.body.lat);
