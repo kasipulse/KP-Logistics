@@ -1,4 +1,5 @@
 <resources>
+    <string name="company">KP Logistics</string>
     <string name="app_name">KP Driver</string>
     <string name="offline_title">No connection</string>
     <string name="offline_text">Check your data or Wi-Fi, then try again.</string>

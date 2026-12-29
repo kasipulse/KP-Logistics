@@ -246,6 +246,7 @@
 
     let current = {};
     let busy = false;
+    tellApp('bar', { orange: false });
     const toastEl = $('toast');
 
     function showToast(msg, ok = true) {
