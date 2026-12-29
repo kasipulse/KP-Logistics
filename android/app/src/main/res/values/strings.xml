@@ -9,7 +9,7 @@
     <string name="sharing_channel_about">Shows while the customer can see where you are</string>
     <string name="new_trip">New trip for you</string>
     <string name="new_trip_locked">Open KP Driver to see it</string>
-    <string name="open_trip">Open trip</string>
+    <string name="open_offer">Accept or decline</string>
     <string name="test_title">Test alert</string>
     <string name="test_text">This is how a new trip will ring.</string>
     <string name="stop">Stop</string>

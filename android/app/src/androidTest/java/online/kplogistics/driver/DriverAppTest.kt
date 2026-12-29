@@ -48,7 +48,7 @@ class DriverAppTest {
     }
 
     @Test fun tripRingsUntilOpened() {
-        val note = push("type" to "trip", "ref" to "KP_PAY_ABC123", "pickup" to "12 Main Rd, Boksburg", "dropoff" to "Springs")!!
+        val note = push("type" to "offer", "ref" to "KP_PAY_ABC123", "pickup" to "12 Main Rd, Boksburg", "dropoff" to "Springs")!!
         assertTrue(note.flags and Notification.FLAG_INSISTENT != 0)
         assertEquals("12 Main Rd, Boksburg to Springs", note.extras.getString(Notification.EXTRA_TEXT))
         val channel = notes.getNotificationChannel(Alerts.TRIPS)
@@ -57,14 +57,14 @@ class DriverAppTest {
     }
 
     @Test fun lockedScreenHidesTheAddress() {
-        val note = push("type" to "trip", "ref" to "KP_PAY_ABC123", "pickup" to "12 Main Rd", "dropoff" to "Springs")!!
+        val note = push("type" to "offer", "ref" to "KP_PAY_ABC123", "pickup" to "12 Main Rd", "dropoff" to "Springs")!!
         assertEquals(Notification.VISIBILITY_PRIVATE, note.visibility)
         assertFalse(note.publicVersion.extras.getString(Notification.EXTRA_TEXT)!!.contains("Main"))
     }
 
     @Test fun strangeMessagesDoNothing() {
-        assertNull(push("type" to "trip", "ref" to "../../evil?x=1"))
-        assertNull(push("type" to "trip"))
+        assertNull(push("type" to "offer", "ref" to "../../evil?x=1"))
+        assertNull(push("type" to "offer"))
         assertNull(push("type" to "other"))
     }
 

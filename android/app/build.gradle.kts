@@ -17,8 +17,8 @@ android {
         applicationId = "online.kplogistics.driver"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
         buildConfigField("String", "SITE_URL", "\"$siteUrl\"")
         buildConfigField("String", "FIREBASE_APP_ID", "\"${property("firebaseAppId")}\"")
         manifestPlaceholders["cleartext"] = siteUrl.startsWith("http://localhost").toString()

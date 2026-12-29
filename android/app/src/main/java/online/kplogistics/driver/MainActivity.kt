@@ -7,6 +7,9 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -92,7 +95,8 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.hasExtra(Alerts.EXTRA_REF)) {
+        if (intent.hasExtra(Alerts.EXTRA_PORTAL) && !webGone && web.url?.startsWith(Site.PORTAL) == true) return // onResume tells the page
+        if (intent.hasExtra(Alerts.EXTRA_REF) || intent.hasExtra(Alerts.EXTRA_PORTAL)) {
             if (webGone) lastUrl = startPage(intent) else web.loadUrl(startPage(intent))
         }
     }
@@ -105,14 +109,23 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        open = this
         Alerts.stopRinging(this)
         if (webGone) return recreate()
+        sendOffer()
         web.onResume()
         sendStatus() // the driver may be back from the settings
     }
 
     override fun onPause() {
         resumed = false
+        if (open === this) open = null
+        // The driver left the app without an answer: keep ringing as a notification
+        ringing?.let { (pickup, dropoff, ends) ->
+            val left = (ends - SystemClock.elapsedRealtime()) / 1000
+            if (left > 3) Alerts.ringForOffer(this, pickup, dropoff, left)
+        }
+        stopSound()
         super.onPause()
     }
 
@@ -262,6 +275,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
             "stopTrip" -> TripService.stop(this)
+            "ring" -> startSound(message.optString("pickup"), message.optString("dropoff"), message.optLong("seconds", 60).coerceIn(1, 600))
+            "quiet" -> stopSound()
             "logout" -> {
                 TripService.stop(this)
                 if (App.canRing) FirebaseMessaging.getInstance().deleteToken()
@@ -289,6 +304,36 @@ class MainActivity : ComponentActivity() {
             else send(status.put("push", "waiting"))
         }
     }
+
+    // ---- Ringing while the app is open ----
+
+    private var player: MediaPlayer? = null
+    private var ringing: Triple<String, String, Long>? = null // pickup, drop-off, when it ends
+    private val stopLater = Runnable { stopSound() }
+
+    private fun startSound(pickup: String, dropoff: String, seconds: Long) {
+        stopSound()
+        if (!resumed) return
+        ringing = Triple(pickup, dropoff, SystemClock.elapsedRealtime() + seconds * 1000)
+        val alarm = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        player = MediaPlayer.create(this, R.raw.trip, alarm, getSystemService(AudioManager::class.java).generateAudioSessionId())?.apply {
+            isLooping = true
+            start()
+        }
+        web.postDelayed(stopLater, seconds * 1000)
+    }
+
+    private fun stopSound() {
+        web.removeCallbacks(stopLater)
+        ringing = null
+        player?.release()
+        player = null
+    }
+
+    private fun sendOffer() = send(JSONObject().put("type", "offer"))
 
     // ---- Permissions ----
 
@@ -322,10 +367,22 @@ class MainActivity : ComponentActivity() {
         if (earlier == null) askPermissions.launch(missing.toTypedArray())
     }
 
-    private companion object {
-        const val LAST_URL = "url"
-        var lastGone = 0L
-        val LOCATION = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-        val CAMERA = arrayOf(Manifest.permission.CAMERA)
+    companion object {
+        private const val LAST_URL = "url"
+        private var lastGone = 0L
+        private val LOCATION = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        @Volatile private var open: MainActivity? = null
+
+        /** Lets the open portal page show a new offer at once. False when the app is not on the screen. Any thread. */
+        fun showOffer(): Boolean {
+            val now = open ?: return false
+            now.runOnUiThread {
+                if (now.webGone) return@runOnUiThread
+                if (now.web.url?.startsWith(Site.PORTAL) == true && now.page != null) now.sendOffer() else now.web.loadUrl(Site.PORTAL)
+            }
+            return true
+        }
+
+        private val CAMERA = arrayOf(Manifest.permission.CAMERA)
     }
 }

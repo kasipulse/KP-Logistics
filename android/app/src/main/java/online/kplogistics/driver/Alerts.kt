@@ -19,8 +19,8 @@ object Alerts {
     const val TRIPS = "trips"
     const val SHARING = "sharing"
     const val EXTRA_REF = "ref"
+    const val EXTRA_PORTAL = "portal"
     private const val TRIP_ID = 1
-    private const val RING_MS = 60_000L
 
     fun createChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -55,23 +55,27 @@ object Alerts {
     fun onPush(context: Context, data: Map<String, String>) {
         val ref = data["ref"]
         when (data["type"]) {
-            "trip" -> if (ref != null && Site.isRef(ref)) ringForTrip(context, ref, data["pickup"].orEmpty(), data["dropoff"].orEmpty())
-            "test" -> ring(context, context.getString(R.string.test_title), context.getString(R.string.test_text), null)
+            "offer" -> if (Site.isRef(ref)) {
+                val seconds = data["seconds"]?.toLongOrNull()?.coerceIn(5, 600) ?: 60
+                // With the app open, the page shows the offer and the app rings (see MainActivity)
+                if (!MainActivity.showOffer()) ringForOffer(context, data["pickup"].orEmpty(), data["dropoff"].orEmpty(), seconds)
+            }
+            "test" -> ring(context, context.getString(R.string.test_title), context.getString(R.string.test_text), 15)
         }
     }
 
-    private fun ringForTrip(context: Context, ref: String, pickup: String, dropoff: String) {
+    fun ringForOffer(context: Context, pickup: String, dropoff: String, seconds: Long) {
         val route = listOf(pickup, dropoff).filter { it.isNotBlank() }.joinToString(" to ")
-        ring(context, context.getString(R.string.new_trip), route.ifEmpty { context.getString(R.string.new_trip_locked) }, ref)
+        ring(context, context.getString(R.string.new_trip), route.ifEmpty { context.getString(R.string.new_trip_locked) }, seconds, R.string.open_offer)
     }
 
-    private fun ring(context: Context, title: String, text: String, ref: String?) {
+    private fun ring(context: Context, title: String, text: String, seconds: Long, button: Int = R.string.stop) {
         if (!allowed(context)) return
         val open = PendingIntent.getActivity(
-            context, ref?.hashCode() ?: 0,
+            context, 1,
             Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(EXTRA_REF, ref),
+                .putExtra(EXTRA_PORTAL, true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         // On a locked screen, do not show the customer's address
@@ -92,10 +96,10 @@ object Alerts {
             .setPublicVersion(locked)
             .setContentIntent(open)
             .setAutoCancel(true)
-            .setTimeoutAfter(if (ref == null) 15_000L else 30 * RING_MS)
-            .addAction(0, context.getString(if (ref == null) R.string.stop else R.string.open_trip), open)
+            .setTimeoutAfter(seconds * 1000)
+            .addAction(0, context.getString(button), open)
             .build()
-        // Keep ringing until the driver opens it or pulls down the notifications
+        // Keep ringing until the driver opens it, pulls down the notifications, or the time is up
         note.flags = note.flags or Notification.FLAG_INSISTENT
         try {
             NotificationManagerCompat.from(context).notify(TRIP_ID, note)
