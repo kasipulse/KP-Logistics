@@ -14,8 +14,8 @@
 <body>
 <main class="wrap" id="app"><p class="pad">Loading your checklist…</p></main>
 <script type="module">
-import { esc, input, check, option } from "./driver-apply.js";
-import { onDriver, apiGet, apiPost, uploadFile, shrinkPhoto, logOut } from "./driver-session.js";
+import { esc, input, check, option, STANDARD } from "./driver-apply.js";
+import { onDriver, apiGet, apiPost, uploadFile, uploadVideo, shrinkPhoto, logOut } from "./driver-session.js";
 const app = document.getElementById('app'), $ = (id) => document.getElementById(id);
 let A = null;            // what the server knows about this application
 let F = {};              // answers being typed
@@ -27,16 +27,18 @@ const icon = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 const group = (title, html) => `<div class="opts"><p>${title}</p>${html}</div>`;
 const is = (k, v) => String(F[k]) === String(v);
 
+const standard = (intro) => `<div class="why"><b>${intro}</b><ul>${STANDARD.map((x) => `<li>${x}</li>`).join('')}</ul>Small scratches and dents are fine. We judge the condition, not the age.</div>`;
+
 const TASKS = {
   photo: { i: 'face', n: 'Profile photo', m: '1 minute', h: 'Take your photo', p: 'Face in the oval, plain background. No cap, no sunglasses.', why: 'Customers see this photo so they know who to open the gate for. A person compares it with your ID. We do not use face recognition.', files: () => [['profile', 'Tap to take a photo']] },
   id: { i: 'id', n: 'SA ID', m: '2 minutes', h: 'Your South African ID', p: 'All four corners showing, no glare.', why: 'We check that you are a real person and 18 or older. Customers never see your ID.', files: () => [['id', 'Photo of your ID']],
     html: () => input('saId', 'ID number', F.saId, { mode: 'numeric', max: 13, hint: A.saved.saIdLast4 ? `We have the one ending ${A.saved.saIdLast4}. Type it again to change it.` : '13 digits' }) },
   license: { i: 'id', n: "Driver's licence", m: '1 minute', h: "Your driver's licence", p: 'The front of the card.', why: 'We check that you may drive this vehicle.', files: () => [['license', 'Photo of the card']], html: () => input('licenseExpiry', 'Expiry date on the card', F.licenseExpiry, { type: 'date' }) },
-  vehicle: { i: 'car', n: 'Vehicle and licence disc', m: '3 minutes', h: 'Show us your vehicle', p: 'Clear photos in daylight.', why: 'We match the plate and disc to the vehicle, and customers can spot you when you arrive.',
-    files: () => [['vfront', 'Front, with the plate'], ['vback', 'Back, with the plate'], ['vload', 'Loading area'], ['disc', 'Licence disc'], ...(is('ownsVehicle', false) ? [['owner', 'Signed letter from the owner']] : [])],
+  vehicle: { i: 'car', n: 'Vehicle and licence disc', m: '5 minutes', h: 'Show us your vehicle', p: 'Film and take photos in daylight, with the vehicle clean.', top: () => standard('Before you start, check that your vehicle has:'), why: 'We match the plate and disc to the vehicle, and customers can spot you when you arrive.',
+    files: () => [['vvideo', 'Walk-around video'], ['vfront', 'Front, with the plate'], ['vback', 'Back, with the plate'], ['vleft', 'Left side'], ['vright', 'Right side'], ['vload', 'Loading area'], ['disc', 'Licence disc'], ...(is('ownsVehicle', false) ? [['owner', 'Signed letter from the owner']] : [])],
     html: () => input('vehiclePlate', 'Number plate', F.vehiclePlate, { max: 15 }) + input('vehicleModel', 'Make and model', F.vehicleModel, { hint: 'Toyota Hilux 2015', max: 80 }) + input('discExpiry', 'Expiry date on the disc', F.discExpiry, { type: 'date' })
-      + group('Is the vehicle in your name?', option('ownsVehicle', 'true', 'Yes, it is mine', is('ownsVehicle', true)) + option('ownsVehicle', 'false', 'No, someone lets me use it', is('ownsVehicle', false))) + (is('ownsVehicle', false) ? '<p class="sm mute" style="margin-top:10px">Add a photo of a letter above. It must say that you may use the vehicle for deliveries, with the owner\'s name, phone number and signature.</p>' : '') },
-  roadworthy: { i: 'ok', n: 'Roadworthy report', m: 'Needs a visit to a testing station', h: 'Roadworthy report', p: 'It does not have to be DEKRA. Any registered testing station is fine, private or municipal. The test must be from the last 60 days.', why: 'We phone the station to confirm the report. If you pay for a new test, keep your slip: we refund you after your first 10 trips.', files: () => [['roadworthy', 'Photo or PDF of the report']],
+      + group('Is the vehicle in your name?', option('ownsVehicle', 'true', 'Yes, it is mine', is('ownsVehicle', true)) + option('ownsVehicle', 'false', 'No, someone lets me use it', is('ownsVehicle', false))) + (is('ownsVehicle', false) ? '<p class="sm mute" style="margin-top:10px">Add a photo of a letter above. It must say that you may use the vehicle for deliveries, with the owner\'s name, phone number and signature.</p>' : '') + '<div style="margin-top:22px">' + check('meetsStandard', 'My vehicle meets the list at the top of this page.', F.meetsStandard) + '</div>' },
+  roadworthy: { i: 'ok', n: 'Roadworthy report', m: 'Needs a visit to a testing station', top: () => (status('vehicle') === 'ok' ? '' : '<p class="why"><b>Do not pay for a test yet. </b>Send your vehicle video and photos first and wait until we approve them. If you already have a report, you can add it now.</p>'), h: 'Roadworthy report', p: 'It does not have to be DEKRA. Any registered testing station is fine, private or municipal. The test must be from the last 60 days.', why: 'We phone the station to confirm the report. If you pay for a new test, keep your slip: we refund you after your first 10 trips.', files: () => [['roadworthy', 'Photo or PDF of the report']],
     html: () => group('Who tested it?', option('testedBy', 'station', 'A registered testing station', is('testedBy', 'station')) + option('testedBy', 'workshop', 'A mechanic or workshop', is('testedBy', 'workshop'))) + input('roadworthyStation', 'Name of the testing station', F.roadworthyStation, { max: 100 }) + input('roadworthyDate', 'Test date', F.roadworthyDate, { type: 'date' }) },
   criminal: { i: 'ok', n: 'Criminal record check', m: 'We do this for you', h: 'Criminal record check', p: "You will be going to people's homes, so we run one check.", b: 'Save', why: 'We look only for a record that affects customer safety. A record does not always mean no: we talk to you first. If you pay for the check, keep your slip: we refund you after your first 10 trips.', files: () => [],
     html: () => '<div style="margin-top:22px">' + check('agree', 'I agree that KP Logistics may run a criminal record check on me. I can withdraw this, but then I cannot be approved.', F.agree) + '</div>' },
@@ -48,13 +50,17 @@ const BANK = { i: 'bank', n: 'Bank details', m: 'Needed before your first payout
     + input('accountHolder', 'Account holder', F.accountHolder, { max: 80 }) + input('accountNumber', 'Account number', F.accountNumber, { mode: 'numeric', max: 16 }) + input('branchCode', 'Branch code', F.branchCode, { mode: 'numeric', max: 6 })
     + `<label class="f">Account type<select id="accountType" data-k="accountType"><option value="">Choose</option>${['Savings', 'Current', 'Transmission'].map((b) => `<option ${F.accountType === b ? 'selected' : ''}>${b}</option>`).join('')}</select></label>` };
 
-const get = (k) => (k === 'bank' ? BANK : TASKS[k]);
+const CHECK = { i: 'car', n: '3-month vehicle check', m: 'One short video', h: 'Time for a new video', p: 'Film once around your vehicle, in daylight.', why: 'We look at every vehicle again every 3 months, so customers can count on it. You can keep driving while we check.', files: () => [['rvideo', 'Walk-around video']],
+  top: () => standard('Your vehicle must still have:'), html: () => '<div style="margin-top:22px">' + check('meetsStandard', 'My vehicle still meets this list.', F.meetsStandard) + '</div>' };
+
+const get = (k) => (k === 'bank' ? BANK : k === 'check' ? CHECK : TASKS[k]);
+const noteOf = (k) => (k === 'check' ? A.vehicleCheck.note : A.tasks[k].note);
 const has = (kind) => A.files.includes(kind);
-const status = (k) => (k === 'bank' ? (A.bankVerified ? 'ok' : A.bankSent ? 'sent' : 'todo') : A.tasks[k].status);
+const status = (k) => (k === 'check' ? A.vehicleCheck.status : k === 'bank' ? (A.bankVerified ? 'ok' : A.bankSent ? 'sent' : 'todo') : A.tasks[k].status);
 const LABEL = { todo: 'Add', sent: 'Checking', ok: 'Approved', redo: 'Try again' };
 function row(k) {
   const t = get(k), s = status(k), lock = k === 'bank' && A.newFlow && !A.approved && s === 'todo';
-  const line = lock ? 'Opens once you are approved' : s === 'redo' ? A.tasks[k].note : s === 'sent' ? 'We have it and are checking it.' : s === 'ok' ? 'All good' : t.m;
+  const line = lock ? 'Opens once you are approved' : s === 'redo' ? noteOf(k) : k === 'check' && s === 'todo' ? `Send it by ${A.vehicleCheck.due}` : s === 'sent' ? 'We have it and are checking it.' : s === 'ok' ? 'All good' : t.m;
   return `<button type="button" class="task" ${lock ? 'disabled' : ''} data-a="open" data-v="${k}">${icon(t.i)}<span><b>${t.n}</b><small>${esc(line)}</small></span><span class="st ${lock ? 'lock' : s}">${lock ? 'Locked' : LABEL[s]}</span></button>`;
 }
 const badge = (n) => `<svg class="badge" viewBox="0 0 210 210" role="img" aria-label="Founding driver number ${n} of 50"><circle cx="105" cy="105" r="98" fill="#131a28"/><circle cx="105" cy="105" r="86" fill="none" stroke="#ffd9a8" stroke-width="3" stroke-dasharray="3 7"/><text x="105" y="66" text-anchor="middle" fill="#ffd9a8" font-family="Figtree,sans-serif" font-weight="700" font-size="15">Founding driver</text><text x="105" y="136" text-anchor="middle" fill="#fff" font-family="Archivo,sans-serif" font-weight="800" font-size="70">${n}</text><text x="105" y="166" text-anchor="middle" fill="#ffd9a8" font-family="Figtree,sans-serif" font-weight="700" font-size="14">of the first 50</text></svg>`;
@@ -67,12 +73,13 @@ function hub() {
     : A.approved ? `${A.foundingNumber ? badge(A.foundingNumber) : ''}<p style="margin-top:14px">${A.bankSent ? 'Go online in the driver portal when you are ready for a trip.' : 'Add your bank details so we can pay you, then go online for your first trip.'}</p>`
     : `<div class="bar" role="progressbar" aria-label="Items sent" aria-valuenow="${sent}" aria-valuemin="0" aria-valuemax="${keys.length}"><i style="width:${sent / keys.length * 100}%"></i></div><p style="margin-top:10px">${redo ? `${redo} item${redo === 1 ? ' needs' : 's need'} another try.` : sent === keys.length ? 'We will SMS you once we have checked everything.' : `${sent} of ${keys.length} sent. Stop any time; your progress is saved.`}</p>`;
   return `<section class="hubtop"><div class="brand"><b><img src="logo.svg" alt="" width="48" height="48">KP Logistics</b><button type="button" class="sm" data-a="logout" style="text-decoration:underline;min-height:44px">Log out</button></div><h1>${title}</h1>${intro}</section>
-    <section class="pad">${A.rejected ? '' : A.newFlow ? (A.approved ? row('bank') + keys.map(row).join('') : keys.map(row).join('') + row('bank')) : row('bank')}
+    <section class="pad">${A.vehicleCheck?.open ? row('check') : ''}${A.rejected ? '' : A.newFlow ? (A.approved ? row('bank') + keys.map(row).join('') : keys.map(row).join('') + row('bank')) : row('bank')}
     ${A.newFlow && !A.approved ? '' : '<a class="big" style="margin-top:22px" href="driver-portal.html">Go to the driver portal</a>'}
     <p class="sm mute" style="margin-top:20px"><a href="driver-privacy.html">How we use your information</a>${A.rejected ? '' : ' | <a href="driver-wallet.html#help">Get help</a>'}</p></section>`;
 }
 const OVAL = '<svg viewBox="0 0 190 220" aria-hidden="true"><ellipse cx="95" cy="110" rx="78" ry="102" fill="none" stroke="#ffd9a8" stroke-width="4" stroke-dasharray="10 8"/><circle cx="95" cy="88" r="32" fill="#4a5a7c"/><path d="M38 178q8-46 57-46t57 46q-24 32-57 32t-57-32z" fill="#4a5a7c"/></svg>';
 function shot([kind, label]) {
+  if (kind === 'vvideo' || kind === 'rvideo') return `<div class="shot ${has(kind) ? 'done' : ''}" id="s_${kind}">${previews[kind] ? `<video src="${esc(previews[kind])}" controls playsinline muted></video>` : ''}<span>${label}</span><span class="sm ${has(kind) ? '" style="color:var(--ok)' : 'mute'}">${has(kind) ? 'Added' : 'About 30 seconds, no sound. Start at the front number plate and walk once around.'}</span><button type="button" class="big" data-a="record" data-v="${kind}">${has(kind) ? 'Record again' : 'Record video'}</button></div>`;
   const face = kind === 'profile', pic = previews[kind] || (face && A.photoUrl), pdf = kind === 'roadworthy' || kind === 'bank';
   const inside = pic ? `<img src="${esc(pic)}" alt="${face ? 'Your photo' : ''}"><span>${face ? 'Tap to take another' : `${label}: added. Tap to change.`}</span>` : has(kind) ? `<span>${label}</span><span class="sm" style="color:var(--ok)">Added. Tap to change.</span>` : (face ? OVAL : '') + `<span>${label}</span>${face ? '' : '<span class="sm mute">Tap to add</span>'}`;
   return `<div class="shot ${face ? 'face' : ''} ${has(kind) ? 'done' : ''}" id="s_${kind}">${inside}<input type="file" id="f_${kind}" data-file="${kind}" accept="${pdf ? 'image/*,application/pdf' : 'image/*'}" ${face ? 'capture="user"' : ''} aria-label="${label}"></div>`;
@@ -81,13 +88,13 @@ function page(k) {
   const t = get(k), s = status(k), locked = ['sent', 'ok'].includes(s) && unlocked !== k;
   const top = `<div class="top"><button type="button" data-a="hub" aria-label="Back to checklist">←</button><b>${t.n}</b></div>`;
   if (locked) return top + `<section class="step"><h1>${s === 'ok' ? 'Approved' : 'We are checking this'}</h1><p class="mute">${s === 'ok' ? 'You do not need to do anything.' : 'We will SMS you if something needs fixing.'}${k === 'bank' ? ` Account: ${esc(A.bankName)}, ending ${esc(A.bankLast4)}.` : ''}</p><div class="foot"><button type="button" class="big ghost" data-a="unlock" data-v="${k}">I need to change it</button>${s === 'ok' && k !== 'bank' ? '<p class="sm mute" style="margin-top:12px">If you change it, we must check it again before you get more trips.</p>' : ''}</div></section>`;
-  return top + `<form class="step" novalidate><h1>${t.h}</h1><p class="mute">${t.p}</p>${s === 'redo' ? `<p class="why warn"><b>Please fix this: </b>${esc(A.tasks[k].note)}</p>` : ''}${t.files().map(shot).join('')}${t.html ? t.html() : ''}<p class="why"><b>Why we ask. </b>${t.why}</p><p class="err" id="err" role="alert"></p><div class="foot"><button class="big" id="send">${t.b || 'Send for checking'}</button></div></form>`;
+  return top + `<form class="step" novalidate><h1>${t.h}</h1><p class="mute">${t.p}</p>${s === 'redo' ? `<p class="why warn"><b>Please fix this: </b>${esc(noteOf(k))}</p>` : ''}${t.top ? t.top() : ''}${t.files().map(shot).join('')}${t.html ? t.html() : ''}<p class="why"><b>Why we ask. </b>${t.why}</p><p class="err" id="err" role="alert"></p><div class="foot"><button class="big" id="send">${t.b || 'Send for checking'}</button></div></form>`;
 }
-const current = () => { const k = location.hash.slice(1); return k === 'bank' ? (A.newFlow && !A.approved && !A.bankSent ? '' : k) : A.newFlow && !A.rejected && TASKS[k] ? k : ''; };
+const current = () => { const k = location.hash.slice(1); return k === 'check' ? (A.vehicleCheck?.open ? k : '') : k === 'bank' ? (A.newFlow && !A.approved && !A.bankSent ? '' : k) : A.newFlow && !A.rejected && TASKS[k] ? k : ''; };
 function draw(keep) { const y = scrollY, k = current(); app.innerHTML = k ? page(k) : hub(); scrollTo(0, keep ? y : 0); }
 const say = (m) => { const e = $('err'); if (e) { e.textContent = m; if (m) e.scrollIntoView({ block: 'center' }); } };
 function fill() {
-  F = { ...A.saved, saId: '', bankName: A.bankName, accountHolder: A.name, testedBy: A.saved.roadworthyDate ? 'station' : '' };
+  F = { ...A.saved, saId: '', meetsStandard: false, bankName: A.bankName, accountHolder: A.name, testedBy: A.saved.roadworthyDate ? 'station' : '' };
   delete F.saIdLast4;
 }
 
@@ -101,6 +108,8 @@ async function send(k) {
       const { bankName, accountHolder, accountNumber, branchCode, accountType } = F;
       await apiPost('/api/driver/profile', { bankingDetails: { bankName, accountHolder, accountNumber: String(accountNumber || '').replace(/\s/g, ''), branchCode, accountType } });
       A = await apiGet('/api/driver/application');
+    } else if (k === 'check') {
+      A = await apiPost('/api/driver/vehicle-check', { meetsStandard: F.meetsStandard === true });
     } else {
       A = await apiPost('/api/driver/application/' + k, { ...F, ownsVehicle: is('ownsVehicle', true) ? true : is('ownsVehicle', false) ? false : undefined });
     }
@@ -108,6 +117,73 @@ async function send(k) {
     location.hash = '';
     draw();
   } catch (e) { btn.disabled = false; btn.textContent = get(k).b || 'Send for checking'; say(e.message); }
+}
+
+// ---- Walk-around video ----
+// Recorded here at a small size: it uses little data, and it cannot be an old video.
+const MIN_S = 15, MAX_S = 45;
+const STEPS = ['Start at the front number plate', 'Walk slowly down the left side', 'Show the back and the loading area', 'Come back along the right side', 'Finish at the front'];
+async function record(kind) {
+  let stream;
+  try {
+    if (!window.MediaRecorder) throw new Error('no recorder');
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+  } catch (e) { return pickVideo(kind); }
+  const type = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+  const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 2000000 });
+  const box = document.createElement('div');
+  box.className = 'rec';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', 'Record your vehicle');
+  box.innerHTML = `<video autoplay muted playsinline></video><div class="say" aria-live="polite"><span>${STEPS[0]}</span><small>Film only the vehicle. Keep people and other cars out.</small></div><div class="ctl"><button type="button" class="big ghost" data-x>Cancel</button><button type="button" class="big" data-go>Start</button></div>`;
+  document.body.append(box);
+  const [view, line, small, go] = ['video', '.say span', '.say small', '[data-go]'].map((q) => box.querySelector(q));
+  view.srcObject = stream;
+  const parts = [];
+  let timer, keep = false, s = 0;
+  const close = () => { clearInterval(timer); stream.getTracks().forEach((t) => t.stop()); box.remove(); removeEventListener('hashchange', cancel); };
+  const cancel = () => { keep = false; if (rec.state !== 'inactive') rec.stop(); else close(); };
+  const finish = () => { keep = true; rec.stop(); };
+  rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+  rec.onstop = () => { close(); if (keep) sendVideo(kind, new Blob(parts, { type: rec.mimeType })); };
+  addEventListener('hashchange', cancel);
+  box.querySelector('[data-x]').onclick = cancel;
+  go.onclick = () => {
+    if (rec.state === 'recording') return finish();
+    rec.start(1000);
+    const tick = () => {
+      line.textContent = STEPS[Math.min(STEPS.length - 1, Math.floor(s / 7))];
+      small.textContent = `${s} of ${MAX_S} seconds`;
+      go.disabled = s < MIN_S;
+      go.textContent = s < MIN_S ? 'Recording…' : 'Finish';
+      if (s++ >= MAX_S) finish();
+    };
+    tick();
+    timer = setInterval(tick, 1000);
+  };
+}
+// Some browsers, such as the one inside Facebook, do not let a page record. The phone's own camera opens instead.
+function pickVideo(kind) {
+  const f = document.createElement('input');
+  f.type = 'file'; f.accept = 'video/*'; f.setAttribute('capture', 'environment'); f.id = 'pickVideo'; f.hidden = true;
+  f.onchange = () => { if (f.files[0]) sendVideo(kind, f.files[0]); f.remove(); };
+  document.getElementById('pickVideo')?.remove();
+  document.body.append(f);
+  f.click();
+}
+async function sendVideo(kind, blob) {
+  if (blob.size > 60 * 1024 * 1024) return say('That video is too large. Please keep it under 45 seconds.');
+  const btn = $('s_' + kind)?.querySelector('button');
+  if (btn) { btn.disabled = true; btn.textContent = 'Uploading. Keep this page open…'; }
+  uploading++; say('');
+  try {
+    await uploadVideo(kind, blob);
+    if (!has(kind)) A.files.push(kind);
+    if (previews[kind]) URL.revokeObjectURL(previews[kind]);
+    previews[kind] = URL.createObjectURL(blob);
+    draw(true);
+  } catch (err) { draw(true); say(err.message || 'That did not upload. Please try again.'); }
+  uploading--;
 }
 
 app.addEventListener('submit', (e) => { e.preventDefault(); send(current()); });
@@ -118,6 +194,7 @@ app.addEventListener('click', (e) => {
   if (a === 'hub') location.hash = '';
   if (a === 'unlock') { unlocked = b.dataset.v; draw(); }
   if (a === 'opt') { F[b.dataset.k] = b.dataset.v; draw(true); }
+  if (a === 'record') record(b.dataset.v);
   if (a === 'logout') logOut();
 });
 app.addEventListener('input', (e) => { const k = e.target.dataset.k; if (k) { F[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; say(''); } });

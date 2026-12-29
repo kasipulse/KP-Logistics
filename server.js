@@ -754,6 +754,36 @@ app.post('/api/booking/return-decision', async (req, res) => {
   }
 });
 
+// After a trip we ask one question: was the vehicle clean and in good condition?
+const FEEDBACK_MS = 7 * 24 * 3600 * 1000;
+app.post('/api/booking/vehicle-feedback', async (req, res) => {
+  try {
+    const { ref, good } = req.body || {};
+    const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim().slice(0, 300) : '';
+    if (!isValidRef(String(ref || '')) || typeof good !== 'boolean') return res.status(400).json({ error: 'Bad request' });
+    const bookingRef = db.collection('bookings').doc(ref);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(bookingRef);
+      if (!snap.exists) throw httpErr(404, 'Booking not found');
+      const b = snap.data();
+      if (b.status !== 'Completed' || !b.driverId || Date.now() - (tsMillis(b.completedAt) || 0) > FEEDBACK_MS) throw httpErr(409, 'This question is closed.');
+      if (b.vehicleFeedback) throw httpErr(409, 'You have already answered. Thank you.');
+      const driverRef = db.collection('drivers').doc(b.driverId);
+      const driver = await tx.get(driverRef);
+      const now = admin.firestore.Timestamp.now();
+      tx.update(bookingRef, { vehicleFeedback: { good, comment: good ? '' : comment, at: now } });
+      if (!good && driver.exists) {
+        tx.update(driverRef, { vehicleComplaints: [...(driver.data().vehicleComplaints || []), { ref, comment, at: now }].slice(-10) });
+      }
+    });
+    return res.json({ ok: true });
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    console.error('Vehicle feedback error:', err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
 app.post('/api/extras/checkout', async (req, res) => {
   try {
     const ref = String((req.body || {}).ref || '');

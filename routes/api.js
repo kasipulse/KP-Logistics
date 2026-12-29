@@ -1,11 +1,12 @@
 const crypto = require('crypto');
+const { pipeline } = require('stream/promises');
 const express = require('express');
 const { BASE_PRICES, WEIGHT_PREMIUMS, ZONES, MAX_HELPERS, has, calcBookingFare, fareConfig } = require('../lib/fare');
 const { whyNotReady, dayKey } = require('../lib/driver');
 const { nextPayday, payableUntil, cents, finishedDay, isOwed } = require('../lib/payout');
 const {
   TASKS, TASK_OF_FILE, PILOT_VEHICLES, PRIVACY_VERSION, KEEP_REJECTED_DAYS, FOUNDING_DRIVERS,
-  readTask, missingFiles, taskStatus, allApproved, applicationView,
+  readTask, missingFiles, taskStatus, allApproved, applicationView, vehicleCheck, RECHECK_DAYS, addDays,
 } = require('../lib/application');
 const { hashSecret, verifySecret, clientIp, createLimiter } = require('../lib/security');
 const { trackView, tripView, driverView, adminDriverView, toPlain } = require('../lib/views');
@@ -23,7 +24,7 @@ const WEAK_PINS = new Set(['1234', '4321', '0123', '1212', '2580']);
 
 // kind -> where the file goes. Photos get a shareable link; documents stay private.
 const PHOTO_KINDS = { profile: 'photoUrl', vehicle: 'vehiclePhotoUrl' };
-const DOCUMENT_KINDS = ['id', 'license', 'bank', 'disc', 'pdp', 'vehicle360', 'vfront', 'vback', 'vload', 'owner', 'roadworthy'];
+const DOCUMENT_KINDS = ['id', 'license', 'bank', 'disc', 'pdp', 'vehicle360', 'vfront', 'vback', 'vleft', 'vright', 'vload', 'owner', 'roadworthy'];
 
 module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, sendSms, normalisePhone, storageBucket }) {
   const { FieldValue, Timestamp } = admin.firestore;
@@ -484,6 +485,86 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     try { req.driverId = await requireDriver(req); next(); }
     catch (err) { res.status(err.status || 500).json({ error: err.message }); }
   };
+  // The walk-around video goes straight to storage, so a large file never fills the server's memory.
+  const videoLimit = createLimiter(12, 3600 * 1000);
+  const MAX_VIDEO = 60 * 1024 * 1024;
+  function detectVideo(buf) {
+    if (buf.toString('latin1', 4, 8) === 'ftyp' && !/^(heic|heix|mif1|avif)$/.test(buf.toString('latin1', 8, 12))) return buf.toString('latin1', 8, 12) === 'qt  ' ? ['video/quicktime', 'mov'] : ['video/mp4', 'mp4'];
+    if (buf.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) return ['video/webm', 'webm'];
+    return null;
+  }
+  app.post('/api/driver/upload-video/:kind', driverOnly, route(async (req, res) => {
+    const { driverId } = req;
+    const { kind } = req.params;
+    if (!['vvideo', 'rvideo'].includes(kind)) throw fail(400, 'Unknown file type.');
+    if (Number(req.headers['content-length']) > MAX_VIDEO) throw fail(413, 'That video is too large. Please keep it under 45 seconds.');
+    if (videoLimit.blocked(driverId)) throw fail(429, 'Too many videos. Please try again in an hour.');
+    videoLimit.hit(driverId);
+    const ref = drivers.doc(driverId);
+    const before = (await ref.get()).data();
+    if (!before?.application) throw fail(400, 'Your account does not use this checklist.');
+    if (before.application.rejectedAt) throw fail(403, 'This application is closed.');
+    if (kind === 'rvideo' && !vehicleCheck(before)?.open) throw fail(409, 'Your next vehicle check is not open yet.');
+
+    const input = req.iterator({ destroyOnReturn: false });
+    let head = Buffer.alloc(0);
+    while (head.length < 12) {
+      const { value, done } = await input.next();
+      if (done) break;
+      head = Buffer.concat([head, value]);
+    }
+    const type = detectVideo(head);
+    if (!type) throw fail(400, 'That is not a video. Please record it again.');
+    const path = `drivers/${driverId}/${kind}/${Date.now()}_${crypto.randomBytes(6).toString('hex')}.${type[1]}`;
+    const bucket = admin.storage().bucket(storageBucket);
+    let size = 0;
+    async function* chunks() {
+      size = head.length;
+      yield head;
+      for (;;) {
+        const { value, done } = await input.next();
+        if (done) return;
+        size += value.length;
+        if (size > MAX_VIDEO) throw fail(413, 'That video is too large. Please keep it under 45 seconds.');
+        yield value;
+      }
+    }
+    await pipeline(chunks(), bucket.file(path).createWriteStream({ resumable: false, metadata: { contentType: type[0] } }));
+
+    const old = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw fail(401, 'Driver account not found.');
+      const d = snap.data();
+      const patch = { [`files.${kind}`]: path };
+      if (kind === 'vvideo' && ['sent', 'ok'].includes(taskStatus(d, 'vehicle'))) {
+        patch['application.tasks.vehicle'] = { status: 'todo' };
+        if (d.status === 'online') patch.status = 'offline';
+      }
+      tx.update(ref, patch);
+      return d.files?.[kind];
+    });
+    if (old) bucket.file(old).delete().catch(() => {});
+    res.json({ ok: true });
+  }));
+
+  // The 3-month check: only a new video. The driver keeps driving while we look at it.
+  app.post('/api/driver/vehicle-check', route(async (req, res) => {
+    const driverId = await requireDriver(req);
+    const ref = drivers.doc(driverId);
+    const view = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw fail(401, 'Driver account not found.');
+      const d = snap.data();
+      if (!vehicleCheck(d)?.open) throw fail(409, 'Your next vehicle check is not open yet.');
+      if (!d.files?.rvideo) throw fail(400, 'Please record the video first.');
+      if (req.body?.meetsStandard !== true) throw fail(400, 'Please confirm that your vehicle still meets the list.');
+      const recheck = { status: 'sent', sentAt: Timestamp.now() };
+      tx.update(ref, { 'application.recheck': recheck });
+      return applicationView({ ...d, application: { ...d.application, recheck } });
+    });
+    res.json(view);
+  }));
+
   app.post('/api/driver/upload/:kind', driverOnly, express.raw({ type: () => true, limit: '10mb' }), route(async (req, res) => {
     const { driverId } = req;
     const { kind } = req.params;
@@ -809,8 +890,8 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     const by = await requireAdmin(req);
     const { driverId, task, decision } = req.body || {};
     const note = text(req.body?.note, 200);
-    if (!validDriverId(driverId) || !has(TASKS, task) || !['ok', 'redo'].includes(decision)) throw fail(400, 'Bad request');
-    if (decision === 'redo' && note.length < 3) throw fail(400, 'Please tell the driver what to fix.');
+    if (!validDriverId(driverId) || !has(TASKS, task) || !['ok', 'redo', 'unsuitable'].includes(decision) || (decision === 'unsuitable' && task !== 'vehicle')) throw fail(400, 'Bad request');
+    if (decision !== 'ok' && note.length < 3) throw fail(400, 'Please tell the driver what to fix.');
     const counter = db.collection('counters').doc('drivers');
     const out = await db.runTransaction(async (tx) => {
       const snap = await tx.get(drivers.doc(driverId));
@@ -819,10 +900,23 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
       const d = snap.data();
       if (!d.application || d.application.rejectedAt) throw fail(400, 'This driver has no open application.');
       const was = taskStatus(d, task);
-      if (was !== 'sent' && !(was === 'ok' && decision === 'redo')) throw fail(409, 'The driver has not sent this yet, or changed it. Reload the page.');
-      const entry = { ...d.application.tasks[task], status: decision, note: decision === 'redo' ? note : null, checkedAt: Timestamp.now(), checkedBy: by.email };
+      if (was !== 'sent' && !(was === 'ok' && decision !== 'ok')) throw fail(409, 'The driver has not sent this yet, or changed it. Reload the page.');
+      const entry = { ...d.application.tasks[task], status: decision === 'ok' ? 'ok' : 'redo', note: decision === 'ok' ? null : decision === 'redo' ? note : `This vehicle does not meet our standard. ${note} You can send us a different vehicle.`, checkedAt: Timestamp.now(), checkedBy: by.email };
       const next = { ...d, application: { ...d.application, tasks: { ...d.application.tasks, [task]: entry } } };
       const patch = { [`application.tasks.${task}`]: entry };
+      if (task === 'vehicle' && decision === 'ok') {
+        patch.vehicleCheckDue = next.vehicleCheckDue = addDays(dayKey(), RECHECK_DAYS);
+        patch.vehicleComplaints = next.vehicleComplaints = [];
+        patch['application.recheck'] = next.application.recheck = null;
+      }
+      if (decision === 'unsuitable') {
+        // A different vehicle needs new pictures, so the old ones no longer count
+        next.files = { ...d.files };
+        for (const kind of Object.keys(TASK_OF_FILE).filter((k) => TASK_OF_FILE[k] === 'vehicle' && d.files?.[k])) {
+          patch[`files.${kind}`] = FieldValue.delete();
+          delete next.files[kind];
+        }
+      }
       const approved = allApproved(next);
       const first = approved && !d.application.firstApprovedAt;
       if (first) {
@@ -836,9 +930,58 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
       return { next, first };
     });
     const link = 'kplogistics.online/driver-checklist.html';
-    const sms = decision === 'redo' ? `KP-Logistics: Please send your ${TASKS[task].label} again. ${note} ${link}`
+    const sms = decision === 'unsuitable' ? `KP-Logistics: Sorry, this vehicle does not meet our standard. ${note} You can send us a different one: ${link}`
+      : decision === 'redo' ? `KP-Logistics: Please send your ${TASKS[task].label} again. ${note} ${link}`
       : out.first ? `KP-Logistics: You are approved! Add your bank details, then go online for your first trip. ${link}` : null;
     if (sms) sendSms(out.next.phone, sms, null, 'application').catch((e) => console.error('[Application] SMS failed:', e.message));
+    res.json({ driver: adminDriverView(driverId, out.next) });
+  }));
+
+  // The 3-month vehicle check, and complaints from customers about a vehicle.
+  app.post('/api/admin/vehicle-check', route(async (req, res) => {
+    const by = await requireAdmin(req);
+    const { driverId, decision } = req.body || {};
+    const note = text(req.body?.note, 200);
+    if (!validDriverId(driverId) || !['ok', 'redo', 'now', 'noted'].includes(decision)) throw fail(400, 'Bad request');
+    if (decision === 'redo' && note.length < 3) throw fail(400, 'Please tell the driver what to fix.');
+    const ref = drivers.doc(driverId);
+    const out = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw fail(404, 'Driver not found.');
+      const d = snap.data();
+      const now = Timestamp.now();
+      if (decision === 'noted') {
+        tx.update(ref, { vehicleComplaints: [] });
+        return { next: { ...d, vehicleComplaints: [] } };
+      }
+      const check = vehicleCheck(d);
+      if (!check) throw fail(409, "This driver's vehicle has not been approved yet.");
+      const next = { ...d, application: { ...d.application } };
+      const patch = {};
+      let sms;
+      if (decision === 'now') {
+        const due = addDays(dayKey(), 3);
+        patch.vehicleCheckDue = next.vehicleCheckDue = due < d.vehicleCheckDue ? due : d.vehicleCheckDue;
+        next.application.recheck = null;
+        sms = `Please send a new walk-around video of your vehicle by ${next.vehicleCheckDue}.`;
+      } else {
+        if (check.status !== 'sent') throw fail(409, 'The driver has not sent a new video yet. Reload the page.');
+        next.application.recheck = { status: decision, note: decision === 'redo' ? note : null, checkedAt: now, checkedBy: by.email };
+        if (decision === 'ok') {
+          patch.vehicleCheckDue = next.vehicleCheckDue = addDays(dayKey(), RECHECK_DAYS);
+          patch.vehicleComplaints = next.vehicleComplaints = [];
+          patch['files.vvideo'] = d.files.rvideo;
+          patch['files.rvideo'] = FieldValue.delete();
+          next.files = { ...d.files, vvideo: d.files.rvideo };
+          delete next.files.rvideo;
+        } else sms = `Please fix this on your vehicle, then send a new video: ${note}`;
+      }
+      patch['application.recheck'] = next.application.recheck;
+      if (d.status === 'online' && whyNotReady(next)) next.status = patch.status = 'offline';
+      tx.update(ref, patch);
+      return { next, sms };
+    });
+    if (out.sms) sendSms(out.next.phone, `KP-Logistics: ${out.sms} kplogistics.online/driver-checklist.html`, null, 'application').catch((e) => console.error('[Vehicle check] SMS failed:', e.message));
     res.json({ driver: adminDriverView(driverId, out.next) });
   }));
 

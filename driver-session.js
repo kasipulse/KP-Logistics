@@ -31,6 +31,9 @@ export const apiPost = (path, body = {}) =>
 export const uploadFile = (kind, file) =>
   send(`/api/driver/upload/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
 
+export const uploadVideo = (kind, file) =>
+  send(`/api/driver/upload-video/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+
 // Log in, register or reset a PIN: each returns a one-time token that starts the session.
 export async function startSession(path, body) {
   const { customToken } = await apiPost(path, body);
