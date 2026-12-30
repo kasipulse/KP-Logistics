@@ -708,6 +708,14 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     res.json({ trip: { ...tripView(snap.data()), earn: driverShare(snap.data()), helperRand: snap.data().helperRand || 0 } });
   }));
 
+  // Google's key for the directions in the Android app. It works only in our app, and Google counts what it uses.
+  app.post('/api/driver/directions-key', route(async (req, res) => {
+    const bookingRef = await authDriver(req, res);
+    if (!bookingRef) return;
+    if (!ACTIVE_TRIP.includes((await bookingRef.get()).data()?.status)) throw fail(409, 'This trip is not active.');
+    res.json({ key: process.env.GOOGLE_NAVIGATION_KEY || null });
+  }));
+
   // ── Customer booking and tracking ──────────────────────────
   const bookingLimit = createLimiter(15, 3600 * 1000);
 

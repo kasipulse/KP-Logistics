@@ -56,6 +56,15 @@ input[type=file]{width:100%;margin-top:6px}
 .bar{height:8px;border-radius:4px;background:var(--grey);overflow:hidden}.bar i{display:block;height:100%;background:#0b7a4b}
 .photo{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:84px;padding:12px;border:2px dashed #5a6478;border-radius:16px;background:var(--bg);text-align:center;cursor:pointer}
 .photo:focus-within{outline:3px solid var(--link)}.photo input{position:absolute;opacity:0;width:1px;height:1px}
+
+/* Google's directions fill the top of the app, and only this card stays below them */
+.guiding .map,.guiding .step{display:none}
+.guiding .sheet{max-width:none;max-height:none;border-radius:0;box-shadow:none}
+.guiding .body{padding-top:14px}.guiding #placeText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.guiding:not(.more) .body>:not(#placeRow,#helpersTitle,#locWarn){display:none}
+.guiding .foot{padding-top:10px;padding-bottom:14px}
+#moreBtn{display:none}.guiding #moreBtn{display:flex;width:auto;flex-shrink:0}
+.guiding.more .sheet{max-height:70vh;max-height:var(--tall)}
 details>summary{cursor:pointer;font-weight:700;padding:12px 0}
 
 .page{max-width:544px;margin:auto;padding:24px 20px calc(96px + env(safe-area-inset-bottom))}
