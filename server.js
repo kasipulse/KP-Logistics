@@ -498,7 +498,7 @@ app.use(express.json({ limit: '100kb' }));
 // 2. Serve static frontend assets (with security filter)
 // ─────────────────────────────────────────────────────────────
 // Only files on this list are public. Everything else in this folder (server code, keys) is never served.
-const PUBLIC_FILE = /^\/(?:[a-z0-9-]+\.(?:html|png|jpg|jpeg|webp|svg|ico|css)|app\.js|driver-session\.js|driver-apply\.js|manifest\.json|robots\.txt|llms\.txt|sitemap\.xml|BingSiteAuth\.xml)$/;
+const PUBLIC_FILE = /^\/(?:[a-z0-9-]+\.(?:html|png|jpg|jpeg|webp|svg|ico|css)|app\.js|driver-session\.js|driver-apply\.js|driver-map\.js|manifest\.json|robots\.txt|llms\.txt|sitemap\.xml|BingSiteAuth\.xml)$/;
 const PUBLIC_DIR = express.static(__dirname, { dotfiles: 'ignore', index: false });
 
 app.use((req, res, next) => {

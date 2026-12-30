@@ -3,258 +3,163 @@
 <head>
   <meta name="robots" content="noindex">
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Driver Console | KP Logistics</title>
-    <link rel="icon" type="image/svg+xml" href="logo.svg">
-    <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Your trip | KP Logistics</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@110,800&family=Figtree:wght@400;700&display=swap">
+  <link rel="stylesheet" href="driver-app.css">
 </head>
-<body class="bg-slate-900 text-white font-sans antialiased min-h-screen">
+<body>
+  <div id="map" class="map" aria-hidden="true"></div>
 
-  <!-- Header -->
-  <header class="sticky top-0 z-50 bg-slate-950/95 backdrop-blur-md border-b border-slate-800 px-4 py-3.5 flex items-center justify-between">
-    <div class="flex items-center space-x-3">
-      <img src="logo.svg" alt="" width="40" height="40" class="w-10 h-10 rounded-lg">
-      <div>
-        <p class="text-sm font-extrabold uppercase tracking-wider leading-none">Driver Console</p>
-        <span id="refBadge" class="text-[10px] text-orange-400 font-semibold">—</span>
-      </div>
-    </div>
-    <span id="connDot" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
+  <header id="stepCard" class="top step row">
+    <div><p id="statusPill" class="k">Your trip</p><h1 id="stepTitle">Loading…</h1></div>
+    <a id="navBtn" href="#" target="_blank" rel="noopener" class="btn white hidden">Navigate</a>
   </header>
 
-  <main class="max-w-md mx-auto px-4 py-5 space-y-4">
-
-    <!-- Missing / bad link -->
-    <div id="linkProblem" class="hidden rounded-2xl border border-red-500/40 bg-red-500/10 text-red-200 p-4 text-sm">
-      <p class="font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i> This link is not complete</p>
-      <p class="mt-1 opacity-90">Open the link from your dispatch SMS exactly as it was sent, or log in to the <a href="driver-portal.html" class="underline font-bold">driver portal</a> and open the trip from there.</p>
-    </div>
-
-    <!-- HELPERS (prominent) -->
-    <div id="helpersBanner" class="hidden rounded-2xl border-2 border-orange-500 bg-orange-500/15 p-4 flex items-start space-x-3">
-      <div class="w-11 h-11 rounded-xl bg-orange-500 text-white flex items-center justify-center text-lg shrink-0"><i class="fa-solid fa-people-carrying-box"></i></div>
-      <div>
-        <p id="helpersTitle" class="font-black text-orange-300 uppercase tracking-wide text-sm">Bring 1 helper with you</p>
-        <p class="text-xs text-orange-100/80 mt-1 leading-snug">The customer has paid for helpers and must not have to find labour. You arrive with them. Helpers earn extra on waiting time past the free minutes.</p>
-      </div>
-    </div>
-
-    <!-- Assigned Driver Info -->
-    <div class="bg-slate-800/80 rounded-3xl border border-slate-700 p-4 flex items-center justify-between">
-      <div>
-        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Assigned To</p>
-        <p id="assignedDriverName" class="text-sm font-bold text-white mt-0.5">Loading...</p>
-        <p id="assignedPlate" class="text-xs text-slate-400">—</p>
-      </div>
-      <i class="fa-solid fa-circle-check text-emerald-500 text-xl"></i>
-    </div>
-
-    <!-- Booking card -->
-    <div class="bg-slate-800/80 rounded-3xl border border-slate-700 p-5 space-y-4">
-      <div class="flex items-start justify-between">
-        <div>
-          <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Current Booking</p>
-          <p id="vehicleType" class="text-lg font-black text-white mt-0.5">—</p>
-        </div>
-        <span id="statusPill" class="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg bg-orange-500/20 text-orange-400 border border-orange-500/30">—</span>
+  <main id="sheet" class="sheet">
+    <div class="body stack">
+      <!-- Missing / bad link -->
+      <div id="linkProblem" class="warn hidden">
+        <p class="bold">This link is not complete</p>
+        <p>Open the link from your trip SMS exactly as it was sent, or log in to the <a href="driver-portal.html">driver app</a> and open the trip from there.</p>
       </div>
 
-      <div class="space-y-3 pt-3 border-t border-slate-700/60 text-sm">
-        <div class="flex items-start space-x-3">
-          <i class="fa-solid fa-circle-dot text-orange-500 mt-1 text-xs"></i>
-          <div>
-            <p class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Pickup</p>
-            <p id="pickupText" class="text-slate-200 font-semibold">—</p>
-          </div>
-        </div>
-        <div class="flex items-start space-x-3">
-          <i class="fa-solid fa-flag-checkered text-slate-500 mt-1 text-xs"></i>
-          <div>
-            <p class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Drop-off</p>
-            <p id="dropoffText" class="text-slate-200 font-semibold">—</p>
-          </div>
-        </div>
+      <div id="placeBox" class="hidden"><h2 id="placeText"></h2><p id="placeSub" class="mute"></p></div>
+      <p id="helpersTitle" class="warn bold hidden"></p>
+
+      <!-- Waiting timer -->
+      <div id="waitCard" class="stack hidden">
+        <div class="row"><div><p id="waitTitle" class="mute"></p><p id="waitClock" class="num" style="font-size:44px"></p></div><p id="waitBadge" class="good bold" style="padding:6px 12px"></p></div>
+        <div class="bar"><i id="waitBar"></i></div>
+        <p id="waitNote" class="mute"></p>
       </div>
-
-      <div class="grid grid-cols-3 gap-2 pt-3 border-t border-slate-700/60 text-center">
-        <div>
-          <p class="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Fare</p>
-          <p id="fareText" class="text-sm font-black text-orange-400">—</p>
-        </div>
-        <div>
-          <p class="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Helpers to bring</p>
-          <p id="helpersText" class="text-sm font-black text-white">0</p>
-        </div>
-        <div>
-          <p class="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Distance</p>
-          <p id="distText" class="text-sm font-black text-white">—</p>
-        </div>
-      </div>
-    </div>
-
-    <!-- Waiting timer -->
-    <div id="waitCard" class="hidden bg-slate-800/80 rounded-3xl border border-slate-700 p-4 space-y-2">
-      <div class="flex items-center justify-between">
-        <p id="waitTitle" class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Waiting time</p>
-        <span id="waitBadge" class="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Free time</span>
-      </div>
-      <p id="waitClock" class="text-3xl font-black tabular-nums">00:00</p>
-      <p id="waitNote" class="text-xs text-slate-400 leading-snug">—</p>
-    </div>
-
-    <!-- Live location (no button — auto) -->
-    <div id="locCard" class="hidden bg-slate-800/80 rounded-3xl border border-slate-700 p-4 space-y-3">
-      <div class="flex items-center justify-between">
-        <div>
-          <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Live Location</p>
-          <p id="locStatus" class="text-sm font-bold text-slate-200 mt-0.5">Not sharing</p>
-        </div>
-        <span id="locDot" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
-      </div>
-      <a id="navBtn" href="#" target="_blank" rel="noopener" class="w-full bg-white text-slate-900 font-black py-3 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center space-x-2">
-        <i class="fa-solid fa-diamond-turn-right"></i><span id="navLabel">Navigate in Google Maps</span>
-      </a>
-      <p id="locHint" class="text-[10px] text-slate-500 leading-snug">Your location is shared with the customer automatically while you are on this trip. Keep this screen open while driving; sharing pauses if the phone locks or you switch apps.</p>
-    </div>
-
-    <!-- Client contact -->
-    <div class="bg-slate-800/80 rounded-3xl border border-slate-700 p-4 flex items-center space-x-3">
-      <div class="w-11 h-11 rounded-full bg-slate-900 text-orange-500 flex items-center justify-center text-sm font-black">
-        <i class="fa-solid fa-user"></i>
-      </div>
-      <div class="flex-1 min-w-0">
-        <p class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Client Contact</p>
-        <p id="clientPhone" class="text-white font-bold text-sm">—</p>
-      </div>
-      <a id="callClientBtn" href="#" class="w-10 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 flex items-center justify-center text-white shadow-md shadow-emerald-600/30">
-        <i class="fa-solid fa-phone text-sm"></i>
-      </a>
-      <a id="waClientBtn" href="#" class="w-10 h-10 rounded-xl bg-slate-900 hover:bg-slate-700 flex items-center justify-center text-emerald-400 border border-slate-700">
-        <i class="fa-brands fa-whatsapp text-base"></i>
-      </a>
-    </div>
-
-    <!-- Return pending notice -->
-    <div id="returnPendingCard" class="hidden rounded-2xl border border-amber-500/40 bg-amber-500/10 text-amber-100 p-4 text-sm space-y-2">
-      <p class="font-bold"><i class="fa-solid fa-hourglass-half mr-1"></i> Waiting for the customer to approve the return</p>
-      <p id="returnPendingInfo" class="text-xs opacity-90">—</p>
-      <button id="btnCancelReturn" type="button" class="text-xs font-bold underline">Cancel the return request</button>
-    </div>
-
-    <!-- Extra charges due -->
-    <div id="extrasCard" class="hidden rounded-2xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-100 p-4 text-sm space-y-1">
-      <p class="font-bold"><i class="fa-solid fa-receipt mr-1"></i> Extra charges due from the customer</p>
-      <p id="extrasLines" class="text-xs opacity-90">—</p>
-      <p class="text-xs opacity-80">The customer got an SMS with a card link. If they pay you cash instead, tap "Cash received". Waiting and return charges are 100% yours (no commission).</p>
-    </div>
-
-    <!-- Completed summary -->
-    <div id="doneCard" class="hidden rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm space-y-1">
-      <p class="font-black text-emerald-300"><i class="fa-solid fa-circle-check mr-1"></i> Trip completed</p>
-      <div id="doneLines" class="text-xs text-emerald-100/90 space-y-0.5"></div>
-    </div>
-
-    <!-- ACTIONS -->
-    <div class="space-y-2.5">
-      <button id="btnPrimary" type="button" class="hidden w-full text-white font-black py-4 rounded-2xl text-sm uppercase tracking-wider shadow-lg transition flex items-center justify-center space-x-2 disabled:opacity-40">
-        <i id="btnPrimaryIcon" class="fa-solid fa-hand"></i><span id="btnPrimaryLabel">—</span>
-      </button>
 
       <!-- Proof of delivery -->
-      <div id="podBox" class="hidden bg-slate-800/80 rounded-2xl border border-slate-700 p-4 space-y-2">
-        <div class="flex items-center justify-between">
-          <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Proof of delivery</p>
-          <span id="podState" class="text-[10px] font-black uppercase text-slate-400">No photo yet</span>
-        </div>
-        <p class="text-xs text-slate-400 leading-snug">Take a photo of the signed delivery note or the delivered goods. It protects you if there is a dispute.</p>
-        <label id="podLabel" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center space-x-2 cursor-pointer">
-          <i class="fa-solid fa-camera"></i><span id="podLabelText">Take photo</span>
-          <input id="podInput" type="file" accept="image/*" capture="environment" class="hidden">
-        </label>
+      <div id="podBox" class="hidden">
+        <label class="photo"><span id="podLabelText">Take a photo</span><input id="podInput" type="file" accept="image/*" capture="environment"></label>
+        <p class="mute sm" style="margin-top:6px">Photo of the delivered goods or the signed note. It protects you if someone complains.</p>
       </div>
 
       <!-- Return / rejected items / paperwork -->
-      <div id="returnBox" class="hidden bg-slate-800/80 rounded-2xl border border-slate-700 p-4 space-y-2">
-        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Paperwork or rejected items to bring back?</p>
-        <p class="text-xs text-slate-400 leading-snug">The customer sees the price and approves it first. If they decline, you can still complete the trip.</p>
-        <button id="btnReturnToggle" type="button" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center space-x-2">
-          <i class="fa-solid fa-rotate-left"></i><span>Request return trip</span>
-        </button>
-        <div id="returnForm" class="hidden space-y-2">
-          <textarea id="returnNote" rows="2" maxlength="300" placeholder="What is going back? (e.g. signed paperwork, 2 rejected boxes)" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-3 text-sm text-white placeholder-slate-500 outline-none focus:ring-2 focus:ring-orange-500"></textarea>
-          <button id="btnReturnSend" type="button" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-black py-3 rounded-xl text-xs uppercase tracking-wider">Send request to customer</button>
+      <div id="returnBox" class="hidden">
+        <button id="btnReturnToggle" type="button" class="btn">Something must go back</button>
+        <div id="returnForm" class="stack hidden" style="margin-top:12px">
+          <label>What is going back?<textarea id="returnNote" rows="2" maxlength="300" placeholder="For example: signed paperwork, 2 boxes"></textarea></label>
+          <p class="mute">The customer sees the price and must say yes first. If they say no, you can still finish the trip.</p>
+          <button id="btnReturnSend" type="button" class="btn dark">Ask the customer</button>
         </div>
       </div>
-    </div>
-
-    <!-- Help and wallet. The form is on this page so location sharing keeps running. -->
-    <div class="bg-slate-800/80 rounded-2xl border border-slate-700 p-4 space-y-3">
-      <div class="grid grid-cols-2 gap-2">
-        <button id="btnReport" type="button" class="bg-slate-700 text-white font-bold py-3 rounded-xl text-sm"><i class="fa-solid fa-headset mr-1"></i> Report a problem</button>
-        <a id="walletLink" href="driver-wallet.html" class="bg-slate-700 text-white font-bold py-3 rounded-xl text-sm text-center"><i class="fa-solid fa-wallet mr-1"></i> My wallet</a>
+      <div id="returnPendingCard" class="warn hidden">
+        <p class="bold">Waiting for the customer to say yes to the return</p>
+        <p id="returnPendingInfo"></p>
+        <button id="btnCancelReturn" type="button" class="lnk">Cancel the return</button>
       </div>
-      <form id="reportForm" class="hidden space-y-2">
-        <select id="reportType" aria-label="What is it about?" class="w-full bg-slate-900 border border-slate-600 rounded-xl p-3 text-base text-white"></select>
-        <textarea id="reportText" rows="3" maxlength="1000" aria-label="What happened?" placeholder="What happened?" class="w-full bg-slate-900 border border-slate-600 rounded-xl p-3 text-base text-white placeholder-slate-400"></textarea>
-        <button id="reportSend" class="w-full bg-orange-600 text-white font-black py-3 rounded-xl text-sm disabled:opacity-50">Send to KP Logistics</button>
-        <p class="text-xs text-slate-300">In danger or had an accident? Call 112 or 10111 first.</p>
+
+      <!-- Extra charges due -->
+      <div id="extrasCard" class="good hidden">
+        <p class="bold">The customer must still pay <span id="extrasTotal"></span></p>
+        <p id="extrasLines"></p>
+        <p style="margin-top:6px">They got an SMS to pay by card. If they pay you cash, tap "Cash received". This money is all yours.</p>
+      </div>
+
+      <div id="contactRow" class="three hidden">
+        <a id="callClientBtn" href="#" class="btn">Call</a>
+        <a id="waClientBtn" href="#" class="btn">WhatsApp</a>
+        <button id="btnReport" type="button" class="btn">Help</button>
+      </div>
+      <!-- The form is on this page so location sharing keeps running. -->
+      <form id="reportForm" class="stack hidden">
+        <p class="warn">In danger or had an accident? Call <a href="tel:112" class="bold">112</a> or <a href="tel:10111" class="bold">10111</a> first.</p>
+        <label>What is it about?<select id="reportType"></select></label>
+        <label>What happened?<textarea id="reportText" rows="3" maxlength="1000"></textarea></label>
+        <button id="reportSend" class="btn dark">Send to KP Logistics</button>
       </form>
-      <p id="reportMsg" role="status" class="hidden text-sm font-semibold text-slate-100"></p>
+      <p id="reportMsg" role="status" class="bold hidden"></p>
+
+      <p id="locWarn" class="warn bold hidden" role="status"></p>
+
+      <details id="tripDetails">
+        <summary>Trip details</summary>
+        <div class="stack">
+          <div class="stop"><span class="at"></span><p><span class="mute">Pickup</span><br><span id="pickupText" class="bold"></span></p></div>
+          <div class="stop"><span class="at end"></span><p><span class="mute">Drop-off</span><br><span id="dropoffText" class="bold"></span></p></div>
+          <div class="list">
+            <div class="row"><span>You get</span><span id="earnText" class="bold"></span></div>
+            <div class="row"><span>Customer paid</span><span id="fareText" class="bold"></span></div>
+            <div class="row"><span>Distance</span><span id="distText" class="bold"></span></div>
+            <div class="row"><span>Load</span><span id="loadText" class="bold"></span></div>
+            <div class="row"><span>Helpers to bring</span><span id="helpersText" class="bold"></span></div>
+            <div class="row"><span>Customer</span><span id="clientPhone" class="bold"></span></div>
+            <div class="row"><span>Driver</span><span class="bold" style="text-align:right"><span id="assignedDriverName"></span><br><span id="assignedPlate"></span></span></div>
+            <div class="row"><span>Your location</span><span id="locStatus" class="bold" style="text-align:right">Not sharing</span></div>
+            <div class="row"><span>Trip number</span><span id="refBadge" class="bold" style="text-align:right;overflow-wrap:anywhere"></span></div>
+          </div>
+          <p id="locHint" class="mute sm">The customer sees your location while you are on this trip. Keep this screen open while you drive. Sharing pauses when the phone locks or you open another app.</p>
+          <a id="walletLink" href="driver-wallet.html" class="btn">My wallet</a>
+        </div>
+      </details>
     </div>
-
-    <p id="footHint" class="text-[10px] text-slate-500 text-center pt-2">The customer sees every step live.</p>
-
-    <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-950 border border-slate-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl z-50 max-w-[90vw] text-center"></div>
+    <div class="foot"><button id="btnPrimary" type="button" class="btn go hidden"></button><a id="btnHome" href="driver-portal.html" class="btn hidden">Back to my trips</a></div>
   </main>
+
+  <!-- Trip finished -->
+  <section id="doneCard" class="full hidden" style="z-index:90" aria-label="Trip done">
+    <div class="in stack" style="flex:1;padding-top:32px">
+      <h1>Trip done. You earned</h1>
+      <p id="doneTotal" class="num" style="font-size:76px;margin-top:0"></p>
+      <div id="doneLines" class="card list"></div>
+      <p class="bold">We pay your wallet into your bank every Friday, for trips finished by Wednesday.</p>
+    </div>
+    <div class="in" style="padding-top:20px"><a href="driver-portal.html" class="btn go dark">Ready for the next trip</a></div>
+  </section>
+
+  <div id="toast" class="toast hidden" role="status"></div>
 
   <script type="module">
     import { inApp, tellApp, fromApp, onDriver, isLoggedIn, apiPost, TICKET_TYPES } from "./driver-session.js";
+    import { openMap, point, road, metres, kmText } from "./driver-map.js";
 
     const $ = (id) => document.getElementById(id);
+    const show = (id, yes) => $(id).classList.toggle('hidden', !yes);
     const params = new URLSearchParams(location.search);
     const ref = params.get('ref');
     const token = params.get('t');
-
     // Buttons work from the dispatch SMS link, or for the logged-in driver this trip belongs to.
     const canAct = () => !!token || isLoggedIn();
     const api = (path, body) => apiPost(path, { ref, ...(token ? { token } : {}), ...body });
 
     const LIVE = ['Assigned', 'En Route', 'Arrived', 'In Transit', 'At Dropoff', 'Return Pending', 'Returning'];
-    const PRIMARY = {
-      'Paid':             { action: 'accept',          label: 'Accept Trip',                 icon: 'fa-hand',             cls: 'bg-orange-600 hover:bg-orange-700 shadow-orange-600/30' },
-      'Assigned':         { action: 'enroute',         label: "I'm En Route to Pickup",      icon: 'fa-truck-fast',       cls: 'bg-sky-600 hover:bg-sky-700 shadow-sky-600/30' },
-      'En Route':         { action: 'arrived_pickup',  label: "I've Arrived at Pickup",      icon: 'fa-location-dot',     cls: 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/30' },
-      'Arrived':          { action: 'loaded',          label: 'Loaded: Start Trip',          icon: 'fa-boxes-packing',    cls: 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/30' },
-      'In Transit':       { action: 'arrived_dropoff', label: "I've Arrived at Drop-off",    icon: 'fa-flag-checkered',   cls: 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/30' },
-      'At Dropoff':       { action: 'deliver',         label: 'Delivered: Complete Trip',    icon: 'fa-check-double',     cls: 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/30' },
-      'Returning':        { action: 'returned',        label: 'Items Returned to Pickup',    icon: 'fa-rotate-left',      cls: 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/30' },
-      'Awaiting Payment': { action: 'cash_received',   label: 'Cash Received',               icon: 'fa-money-bill-wave',  cls: 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/30' }
+    // status -> small line, title, where the driver must be, button
+    const STEPS = {
+      'Pending Payment':  ['Not paid yet', 'Wait for the customer to pay', null],
+      'Paid':             ['New trip', 'Can you take it?', 'pickup', 'accept', 'Accept trip'],
+      'Assigned':         ['Step 1 of 4', 'Go to the pickup', 'pickup', 'enroute', 'Start driving'],
+      'En Route':         ['Step 1 of 4', 'Go to the pickup', 'pickup', 'arrived_pickup', "I've arrived"],
+      'Arrived':          ['Step 2 of 4', 'Load', 'pickup', 'loaded', 'Loaded, start trip'],
+      'In Transit':       ['Step 3 of 4', 'Go to the drop-off', 'dropoff', 'arrived_dropoff', "I've arrived"],
+      'At Dropoff':       ['Step 4 of 4', 'Offload', 'dropoff', 'deliver', 'Delivered, finish trip'],
+      'Return Pending':   ['Step 4 of 4', 'Wait for the customer', 'dropoff'],
+      'Returning':        ['One more stop', 'Take the items back', 'pickup', 'returned', 'Items are back'],
+      'Awaiting Payment': ['Almost done', 'Extra money to collect', null, 'cash_received', 'Cash received'],
+      'Completed':        ['Done', 'Trip finished', null],
+      'Cancelled':        ['Cancelled', 'This trip was cancelled', null]
     };
-    const PILL = {
-      'Pending Payment': ['AWAITING PAYMENT', 'red'], 'Paid': ['AWAITING ACCEPT', 'orange'], 'Assigned': ['ASSIGNED', 'orange'],
-      'En Route': ['EN ROUTE', 'sky'], 'Arrived': ['AT PICKUP: LOADING', 'amber'], 'In Transit': ['IN TRANSIT', 'indigo'],
-      'At Dropoff': ['AT DROP-OFF', 'amber'], 'Return Pending': ['RETURN PENDING', 'amber'], 'Returning': ['RETURNING ITEMS', 'sky'],
-      'Awaiting Payment': ['EXTRAS DUE', 'emerald'], 'Completed': ['COMPLETED', 'emerald']
-    };
-    const PILL_CLS = {
-      red: 'bg-red-500/20 text-red-400 border-red-500/30', orange: 'bg-orange-500/20 text-orange-400 border-orange-500/30',
-      sky: 'bg-sky-500/20 text-sky-400 border-sky-500/30', amber: 'bg-amber-500/20 text-amber-400 border-amber-500/30',
-      indigo: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30', emerald: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
-    };
+    const DRIVING = ['Assigned', 'En Route', 'In Transit', 'Returning'];
+    const LOADS = { base: 'Up to 100 kg', medium: '100 to 300 kg', heavy: '300 to 800 kg', bulk: 'More than 800 kg' };
+    const VEHICLES = { bakkie: 'Open bakkie', closedbakkie: 'Canopy bakkie', panelvan: 'Panel van' };
 
     let current = {};
     let busy = false;
     tellApp('bar', { orange: false });
-    const toastEl = $('toast');
 
     function showToast(msg, ok = true) {
-      toastEl.textContent = msg;
-      toastEl.className = 'fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-xl text-xs font-semibold shadow-xl z-50 border max-w-[90vw] text-center ' +
-        (ok ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-red-600 border-red-500 text-white');
+      $('toast').textContent = msg;
+      $('toast').className = 'toast' + (ok ? '' : ' bad');
       clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 4000);
+      window.__toastTimer = setTimeout(() => show('toast', false), 4000);
     }
     function toDate(ts) {
       if (!ts) return null;
@@ -262,59 +167,105 @@
       if (typeof ts.seconds === 'number') return new Date(ts.seconds * 1000);
       return null;
     }
-    function rand(n) { return 'R' + (Number(n) || 0).toFixed(0); }
+    const rand = (n) => 'R' + (Number(n) || 0).toFixed(0);
+    const setText = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
 
-    if (!ref) { $('refBadge').textContent = 'No booking ref'; $('linkProblem').classList.remove('hidden'); }
-    else { $('refBadge').textContent = 'Ref: ' + ref; }
+    if (!ref) { show('linkProblem', true); setText('stepTitle', 'No trip found'); }
+    $('refBadge').textContent = ref || '';
 
-    // WAITING TIMER
-    function waitInfo(b) {
-      let start = null, label = '';
-      if (b.status === 'Arrived') { start = toDate(b.arrivedPickupAt || b.arrivedAt); label = 'Loading time at pickup'; }
-      else if (b.status === 'At Dropoff' || b.status === 'Return Pending') { start = toDate(b.arrivedDropoffAt); label = 'Offloading time at drop-off'; }
-      return start ? { start, label } : null;
+    // =====================================================
+    // MAP
+    // =====================================================
+    let map = null, drawn = '', way = null, wayFrom = null, wayAt = 0;
+    openMap($('map'), () => ({ top: $('stepCard').getBoundingClientRect().bottom, bottom: innerHeight - $('sheet').getBoundingClientRect().top }))
+      .then((m) => { map = m; updateMap(); });
+    // Keep the route in sight when the card below grows or shrinks
+    let sheetHeight = 0;
+    new ResizeObserver(() => { const h = $('sheet').offsetHeight; if (Math.abs(h - sheetHeight) > 24) { sheetHeight = h; map?.fit(); } }).observe($('sheet'));
+
+    async function updateMap() {
+      const b = current;
+      const step = STEPS[b.status];
+      if (!step) return;
+      const pickup = point(b.pickupLat, b.pickupLng), dropoff = point(b.dropoffLat, b.dropoffLng);
+      const goal = step[2] === 'pickup' ? pickup : step[2] === 'dropoff' ? dropoff : null;
+      // Before the drive, show the whole trip. The driver's own position comes once sharing is on.
+      const before = b.status === 'Paid' || b.status === 'Assigned';
+      const at = before ? null : point(b.driverLocation?.lat, b.driverLocation?.lng);
+      const stops = before ? { pickup, dropoff } : { [step[2]]: goal };
+      const key = [b.status, !!at, goal].join();
+      map?.move(at);
+
+      const [from, to] = before ? [pickup, dropoff] : DRIVING.includes(b.status) ? [at, goal] : [null, null];
+      const stale = key !== drawn || (at && wayFrom && Date.now() - wayAt > 60000 && metres(at, wayFrom) > 300);
+      if (!stale || !map) return;
+      if (key !== drawn) { drawn = key; way = null; map.draw({ at, ...stops }); showPlace(); }
+      wayFrom = from; wayAt = Date.now();
+      const found = await road(from, to);
+      if (drawn !== key || !found) return;
+      way = found;
+      map.draw({ at, ...stops, ways: [found] });
+      showPlace();
     }
-    function helperTotal(b) { return Number(b.assistantCount ?? b.assistantsRequested ?? 0) || 0; }
+    function showPlace() {
+      const step = STEPS[current.status];
+      const goal = step?.[2];
+      show('placeBox', goal);
+      if (!goal) return;
+      setText('placeText', (goal === 'pickup' ? current.pickup : current.dropoff) || '');
+      const left = way && DRIVING.includes(current.status) && current.status !== 'Assigned' ? `. ${kmText(way.km)}, about ${way.min} min` : '';
+      setText('placeSub', (goal === 'pickup' ? 'Pickup' : 'Drop-off') + left);
+    }
+
+    // =====================================================
+    // WAITING TIMER
+    // =====================================================
+    function waitInfo(b) {
+      if (b.status === 'Arrived') return { start: toDate(b.arrivedPickupAt || b.arrivedAt), what: 'loading' };
+      if (b.status === 'At Dropoff' || b.status === 'Return Pending') return { start: toDate(b.arrivedDropoffAt), what: 'offloading' };
+      return {};
+    }
+    const helperTotal = (b) => Number(b.assistantCount ?? b.assistantsRequested ?? 0) || 0;
+    const clock = (secs) => String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0');
 
     function updateWaitCard() {
       const b = current;
-      const info = waitInfo(b);
-      const card = $('waitCard');
-      if (!info) { card.classList.add('hidden'); return; }
-      card.classList.remove('hidden');
+      const { start, what } = waitInfo(b);
+      show('waitCard', start);
+      if (!start) return;
       const rule = b.waitRule || { free: 30, rate: 50, helperRate: 25 };
       const helpers = helperTotal(b);
-      const secs = Math.max(0, Math.floor((Date.now() - info.start.getTime()) / 1000));
-      const mins = secs / 60;
-      const over = Math.max(0, mins - rule.free);
-      const blocks = over > 0 ? Math.ceil(over / 15) : 0;
-      const charge = blocks * rule.rate + blocks * helpers * (rule.helperRate ?? 25);
-
-      $('waitTitle').textContent = info.label;
-      $('waitClock').textContent = String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0');
-      const badge = $('waitBadge');
-      if (blocks === 0) {
-        badge.textContent = 'Free time';
-        badge.className = 'text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
-        $('waitNote').textContent = Math.max(0, Math.ceil(rule.free - mins)) + ' min of free waiting left. After that: ' + rand(rule.rate) + ' per 15 min' +
-          (helpers ? ' + ' + rand(rule.helperRate ?? 25) + ' per helper per 15 min' : '') + '.';
+      const helperRate = rule.helperRate ?? 25;
+      const secs = Math.max(0, Math.floor((Date.now() - start.getTime()) / 1000));
+      const over = secs - rule.free * 60;
+      const blocks = over > 0 ? Math.ceil(over / 900) : 0;
+      const each = rand(rule.rate) + ' for every 15 minutes' + (helpers ? `, plus ${rand(helperRate)} for ${helpers > 1 ? 'each helper' : 'your helper'}` : '');
+      if (!blocks) {
+        setText('waitTitle', `Free ${what} time left`);
+        setText('waitClock', clock(-over));
+        setText('waitBadge', 'Free');
+        setText('waitNote', `After ${rule.free} minutes the customer pays ${each}. It's all yours.`);
+        $('waitBar').style.width = `${Math.round(-over / (rule.free * 60) * 100)}%`;
       } else {
-        badge.textContent = 'Charging: ' + rand(charge);
-        badge.className = 'text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30';
-        $('waitNote').textContent = blocks + ' block(s) of 15 min so far = ' + rand(charge) + ' (all yours). Billed when the step is confirmed.';
+        setText('waitTitle', 'Extra waiting time');
+        setText('waitClock', clock(over));
+        setText('waitBadge', '+ ' + rand(blocks * rule.rate + blocks * helpers * helperRate));
+        setText('waitNote', `The customer pays ${each}. It's all yours.`);
+        $('waitBar').style.width = '0';
       }
     }
     setInterval(updateWaitCard, 1000);
 
     // =====================================================
-    // AUTO LOCATION SHARING (no button — starts automatically for live trips)
+    // AUTO LOCATION SHARING (no button, starts by itself for live trips)
     // =====================================================
     let watchId = null, lastWrite = 0, wakeLock = null, sharing = false, permissionAsked = false;
 
-    function setLocStatus(text, active) {
-      $('locStatus').textContent = text;
-      $('locStatus').className = 'text-sm font-bold mt-0.5 ' + (active ? 'text-emerald-400' : 'text-slate-200');
-      $('locDot').className = 'w-2.5 h-2.5 rounded-full ' + (active ? 'bg-emerald-500 animate-pulse' : 'bg-slate-600');
+    // A problem must be easy to see, because the customer cannot follow the trip
+    function setLocStatus(text, active, problem) {
+      setText('locStatus', text);
+      show('locWarn', problem);
+      if (problem) setText('locWarn', text);
     }
     async function acquireWakeLock() {
       try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
@@ -334,7 +285,7 @@
           lat: c.latitude, lng: c.longitude,
           heading: c.heading, speed: c.speed, accuracy: c.accuracy
         });
-        setLocStatus('Sharing · ' + new Date().toLocaleTimeString(), true);
+        setLocStatus('Sharing, ' + new Date().toLocaleTimeString(), true);
       } catch (e) {
         if (e.status === 409) stopSharing();
         else setLocStatus('Could not send location', false);
@@ -343,10 +294,9 @@
     function onPositionError(err) {
       if (err.code === 1) {
         stopSharing();
-        setLocStatus('Location permission denied. Enable it in your browser settings.', false);
-        showToast('Location permission denied', false);
+        setLocStatus('Allow location for this website in your phone settings', false, true);
       } else if (err.code === 2) {
-        setLocStatus('Location unavailable (check GPS)', false);
+        setLocStatus('Turn on location on your phone', false, true);
       } else {
         setLocStatus('Waiting for GPS…', false);
       }
@@ -361,10 +311,10 @@
       } catch (e) { sharing = false; permissionAsked = false; setLocStatus('Could not start sharing. Trying again…', false); }
     }
     fromApp('sharing', (m) => {
-      if (m.state === 'on') setLocStatus('Sharing · ' + new Date(m.at).toLocaleTimeString(), true);
+      if (m.state === 'on') setLocStatus('Sharing, ' + new Date(m.at).toLocaleTimeString(), true);
       else if (m.state === 'offline') setLocStatus('No signal. Trying again…', false);
-      else if (m.state === 'denied') setLocStatus('Allow location for KP Driver in your phone settings', false);
-      else if (m.state === 'nogps') setLocStatus('Turn on location on your phone', false);
+      else if (m.state === 'denied') setLocStatus('Allow location for KP Driver in your phone settings', false, true);
+      else if (m.state === 'nogps') setLocStatus('Turn on location on your phone', false, true);
     });
     if (inApp) $('locHint').textContent = 'The customer sees your location until the trip is done, also when your phone is locked or you use Google Maps.';
 
@@ -389,13 +339,14 @@
     }
 
     function updateNavButton(b) {
-      const toDrop = ['In Transit', 'At Dropoff', 'Return Pending'].includes(b.status);
-      let dest;
-      if (!toDrop) dest = (typeof b.pickupLat === 'number' && typeof b.pickupLng === 'number') ? b.pickupLat + ',' + b.pickupLng : (b.pickup || '');
-      else dest = b.dropoff || '';
-      $('navLabel').textContent = toDrop ? 'Navigate to drop-off' : 'Navigate to pickup';
-      $('navBtn').href = dest ? 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest) + '&travelmode=driving' : '#';
+      const toDrop = STEPS[b.status][2] === 'dropoff';
+      const at = toDrop ? null : point(b.pickupLat, b.pickupLng);
+      const dest = at ? at.join() : (toDrop ? b.dropoff : b.pickup) || '';
+      show('navBtn', dest && DRIVING.includes(b.status));
+      $('navBtn').href = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest) + '&travelmode=driving';
     }
+    // Opening the directions means the driver is on the way
+    $('navBtn').addEventListener('click', () => { if (current.status === 'Assigned' && canAct()) doAction('enroute'); });
 
     // PROOF OF DELIVERY PHOTO
     function loadImg(file) {
@@ -424,11 +375,12 @@
       e.target.value = '';
       if (!file || busy) return;
       busy = true;
-      $('podLabelText').textContent = 'Uploading…';
+      $('podLabelText').textContent = 'Saving…';
       try {
         const photo = await toJpeg(file);
         await api('/api/driver/pod', { photo });
-        showToast('Proof photo saved');
+        current = { ...current, hasProof: true };
+        showToast('Photo saved');
       } catch (err) {
         showToast(err.message, false);
       } finally {
@@ -438,114 +390,101 @@
       }
     });
 
+    // =====================================================
     // RENDER
+    // =====================================================
     function render(b) {
       current = b;
       const status = b.status || 'Pending Payment';
+      const [small, title, , action, label] = STEPS[status] || [status, 'Your trip', null];
       const helpers = helperTotal(b);
 
-      if (b.driverName) { $('assignedDriverName').textContent = b.driverName; $('assignedPlate').textContent = b.vehiclePlate || 'No Plate'; }
-      else { $('assignedDriverName').textContent = (status === 'Paid' ? 'No driver yet' : 'Driver not recorded on this booking'); $('assignedPlate').textContent = '—'; }
+      setText('statusPill', small);
+      setText('stepTitle', title);
+      showPlace();
+      updateMap();
 
-      $('vehicleType').textContent = (b.vehicleType || '—').toString().toUpperCase();
-      $('pickupText').textContent = b.pickup || '—';
-      $('dropoffText').textContent = b.dropoff || '—';
-      $('fareText').textContent = b.estimatedFare || '—';
-      $('helpersText').textContent = helpers;
-      $('distText').textContent = b.estimatedDistanceKm || '—';
+      setText('assignedDriverName', b.driverName || (status === 'Paid' ? 'No driver yet' : 'Not recorded'));
+      setText('assignedPlate', b.vehiclePlate || '');
+      setText('pickupText', b.pickup || '');
+      setText('dropoffText', b.dropoff || '');
+      setText('fareText', b.estimatedFare || '');
+      setText('earnText', b.earn ? rand(b.earn) : '');
+      setText('distText', String(b.estimatedDistanceKm || ''));
+      setText('loadText', [LOADS[b.weightCategory], VEHICLES[b.vehicleType]].filter(Boolean).join(', '));
+      setText('helpersText', String(helpers));
 
-      const hb = $('helpersBanner');
-      const showHelpers = helpers > 0 && !['Completed', 'Awaiting Payment', 'Returning'].includes(status);
-      hb.classList.toggle('hidden', !showHelpers);
-      if (showHelpers) $('helpersTitle').textContent = 'Bring ' + helpers + ' helper' + (helpers > 1 ? 's' : '') + ' with you';
+      show('helpersTitle', helpers && ['Paid', 'Assigned', 'En Route'].includes(status));
+      setText('helpersTitle', status === 'Paid'
+        ? `You must bring ${helpers} helper${helpers > 1 ? 's' : ''}.${b.helperRand ? ` ${rand(b.helperRand)} of the ${rand(b.earn)} is theirs.` : ''}`
+        : `Bring ${helpers} helper${helpers > 1 ? 's' : ''} with you. The customer has paid for them.`);
 
       const phone = b.phone || '';
-      $('clientPhone').textContent = phone || '—';
+      setText('clientPhone', phone || 'Shown after you accept');
+      show('contactRow', LIVE.includes(status) || status === 'Awaiting Payment' || status === 'Paid');
+      show('callClientBtn', phone);
+      show('waClientBtn', phone);
       if (phone) {
-        const intl = phone.replace(/\s+/g, '').replace(/^0/, '27');
         $('callClientBtn').href = 'tel:' + phone;
-        $('waClientBtn').href = 'https://wa.me/' + intl;
+        $('waClientBtn').href = 'https://wa.me/' + phone.replace(/\s+/g, '').replace(/^0/, '27');
       }
 
-      const pill = PILL[status] || [status.toUpperCase(), 'orange'];
-      $('statusPill').textContent = pill[0];
-      $('statusPill').className = 'text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg border ' + PILL_CLS[pill[1]];
-
-      const p = PRIMARY[status];
       const btn = $('btnPrimary');
-      if (p && canAct()) {
-        btn.classList.remove('hidden');
-        btn.className = 'w-full text-white font-black py-4 rounded-2xl text-sm uppercase tracking-wider shadow-lg transition flex items-center justify-center space-x-2 disabled:opacity-40 ' + p.cls;
-        $('btnPrimaryIcon').className = 'fa-solid ' + p.icon;
-        $('btnPrimaryLabel').textContent = p.action === 'accept' && !isLoggedIn() ? 'Log in to accept' : p.label;
+      const canPress = action && canAct();
+      show('btnPrimary', canPress);
+      if (canPress) {
+        setText('btnPrimary', action === 'accept' && !isLoggedIn() ? 'Log in to accept' : label);
         btn.disabled = busy;
-        btn.dataset.action = p.action;
-      } else {
-        btn.classList.add('hidden');
+        btn.dataset.action = action;
       }
+      show('btnHome', status === 'Cancelled' || status === 'Pending Payment');
 
       const atDrop = ['At Dropoff', 'Return Pending', 'Returning', 'Awaiting Payment'].includes(status);
-      $('podBox').classList.toggle('hidden', !(atDrop && canAct()));
-      if (b.hasProof) {
-        $('podState').textContent = 'Saved ✓';
-        $('podState').className = 'text-[10px] font-black uppercase text-emerald-400';
-        $('podLabelText').textContent = 'Retake photo';
-      } else {
-        $('podState').textContent = 'No photo yet';
-        $('podState').className = 'text-[10px] font-black uppercase text-slate-400';
-        $('podLabelText').textContent = 'Take photo';
-      }
-      $('returnBox').classList.toggle('hidden', !(status === 'At Dropoff' && canAct()));
+      show('podBox', atDrop && canAct());
+      if (!busy) setText('podLabelText', b.hasProof ? 'Photo saved. Tap to take another.' : 'Take a photo');
+      $('podLabelText').classList.add('bold');
+      show('returnBox', status === 'At Dropoff' && canAct());
 
       const rp = status === 'Return Pending';
-      $('returnPendingCard').classList.toggle('hidden', !rp);
-      if (rp) $('returnPendingInfo').textContent = (b.returnRequest?.note ? '"' + b.returnRequest.note + '". ' : '') +
-        'Return fee shown to the customer: ' + rand(b.returnRequest?.fareRand) + '. The waiting clock keeps running until they decide.';
+      show('returnPendingCard', rp);
+      if (rp) setText('returnPendingInfo', (b.returnRequest?.note ? '"' + b.returnRequest.note + '". ' : '') +
+        'They see a price of ' + rand(b.returnRequest?.fareRand) + '. The waiting clock keeps running until they answer.');
 
       const ex = status === 'Awaiting Payment' && b.extras;
-      $('extrasCard').classList.toggle('hidden', !ex);
+      show('extrasCard', ex);
       if (ex) {
-        const lines = [];
-        if (b.extras.waitingRand) lines.push('Waiting time: ' + rand(b.extras.waitingRand));
-        if (b.extras.returnRand) lines.push('Return trip: ' + rand(b.extras.returnRand));
-        lines.push('Total: ' + rand(b.extras.totalRand));
-        $('extrasLines').textContent = lines.join('  ·  ');
+        setText('extrasTotal', rand(b.extras.totalRand));
+        setText('extrasLines', [b.extras.waitingRand && 'Waiting time ' + rand(b.extras.waitingRand), b.extras.returnRand && 'Return trip ' + rand(b.extras.returnRand)].filter(Boolean).join(', '));
       }
 
       const done = status === 'Completed';
-      $('doneCard').classList.toggle('hidden', !done);
+      show('doneCard', done);
       if (done) {
         const e = b.earnings || {};
-        const rows = [];
-        if (e.tripFare != null) rows.push('Trip fare: ' + rand(e.tripFare));
-        if (e.commission != null) rows.push((e.helperRand ? 'Commission (12%, not on helpers): -' : 'Commission (12% of trip fare): -') + rand(e.commission));
-        if (e.helperRand) rows.push('Helper money, all yours: ' + rand(e.helperRand) + ' (included above)');
-        if (e.extrasCard) rows.push('Extras paid by card: +' + rand(e.extrasCard));
-        if (e.extrasCash) rows.push('Extras paid in cash (you hold this): ' + rand(e.extrasCash));
-        if (e.driverCredit != null) rows.push('<strong>Added to your wallet: ' + rand(e.driverCredit) + '</strong>');
-        $('doneLines').innerHTML = rows.map(r => '<p>' + r + '</p>').join('');
+        const helperRand = e.helperRand || 0;
+        const row = (name, value, cls = '') => `<div class="row ${cls}"><span>${name}</span><span class="bold">${value}</span></div>`;
+        $('doneTotal').textContent = rand((e.driverCredit || 0) + (e.extrasCash || 0));
+        $('doneLines').innerHTML = [
+          e.tripFare != null && row('Customer paid for the trip', rand(e.tripFare - helperRand)),
+          e.commission != null && row('KP keeps 12%', '- ' + rand(e.commission)),
+          helperRand && row('Helper money, all of it', '+ ' + rand(helperRand)),
+          e.extrasCard && row('Waiting or return, paid by card', '+ ' + rand(e.extrasCard)),
+          e.driverCredit != null && row('In your wallet', rand(e.driverCredit), 'bold'),
+          e.extrasCash && row('Cash you already have', rand(e.extrasCash))
+        ].filter(Boolean).join('');
       }
 
       // Location: auto-start for live trips, auto-stop when done
       const active = LIVE.includes(status);
-      $('locCard').classList.toggle('hidden', !active);
       if (active) {
         updateNavButton(b);
         // Start once the driver is on the way; the server refuses locations before that
         if (!sharing && canAct() && !permissionAsked && status !== 'Assigned') {
           permissionAsked = true;
-          // Request permission first (silent if already granted)
-          if (!inApp && navigator.permissions && navigator.permissions.query) {
-            navigator.permissions.query({ name: 'geolocation' }).then((perm) => {
-              if (perm.state === 'granted' || perm.state === 'prompt') {
-                startSharing();
-              }
-            }).catch(() => startSharing());
-          } else {
-            startSharing();
-          }
+          startSharing();
         }
       } else {
+        show('navBtn', false);
         if (sharing || inApp) stopSharing();
       }
 
@@ -553,23 +492,20 @@
     }
 
     async function loadTrip() {
-      const dot = (cls) => { $('connDot').className = 'w-2.5 h-2.5 rounded-full ' + cls; };
       try {
         const { trip } = await api('/api/driver/trip', {});
-        dot('bg-emerald-500 animate-pulse');
-        $('linkProblem').classList.add('hidden');
+        show('linkProblem', false);
         if (!busy) render(trip);
       } catch (err) {
-        dot('bg-red-500');
-        if ([400, 401, 403].includes(err.status)) { stopTrip(); $('linkProblem').classList.remove('hidden'); }
-        else if (err.status === 404) { stopTrip(); showToast('Booking not found', false); }
-        else console.error('Could not refresh trip:', err);
+        if ([400, 401, 403].includes(err.status)) { stopTrip(); show('linkProblem', true); if (!current.status) setText('stepTitle', 'Could not open this trip'); }
+        else if (err.status === 404) { stopTrip(); setText('stepTitle', 'Trip not found'); }
+        else { console.error('Could not refresh trip:', err); setText(current.status ? 'statusPill' : 'stepTitle', 'No signal. Trying again…'); }
       }
     }
     let tripTimer = null;
     function stopTrip() { clearInterval(tripTimer); tripTimer = null; }
     $('reportType').innerHTML = TICKET_TYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
-    $('btnReport').addEventListener('click', () => $('reportForm').classList.toggle('hidden'));
+    $('btnReport').addEventListener('click', () => { $('reportForm').classList.toggle('hidden'); $('reportForm').scrollIntoView({ block: 'nearest' }); });
     $('walletLink').addEventListener('click', (e) => {
       if (sharing && !inApp && !confirm('The customer stops seeing your location while you are off this page. Open your wallet?')) e.preventDefault();
     });
@@ -597,13 +533,10 @@
     }
 
     const CONFIRM = {
-      loaded: () => 'Is everything loaded? Waiting time at the pickup stops now.',
-      arrived_dropoff: () => null,
-      deliver: (b) => b.hasProof
-        ? 'Confirm the goods are delivered? Waiting time at the drop-off stops now.'
-        : 'You have not added a proof photo. Complete the trip anyway?',
-      returned: () => 'Confirm the items are back at the pickup?',
-      cash_received: (b) => 'Confirm you received ' + rand(b.extras?.totalRand) + ' in cash from the customer?'
+      loaded: () => 'Is everything loaded? Loading time stops now.',
+      deliver: (b) => b.hasProof ? 'Is everything delivered?' : 'You have not taken a photo. Finish the trip anyway?',
+      returned: () => 'Are the items back at the pickup?',
+      cash_received: (b) => 'Did you get ' + rand(b.extras?.totalRand) + ' in cash from the customer?'
     };
 
     async function doAction(action, extra = {}) {
@@ -620,7 +553,6 @@
       $('btnPrimary').disabled = true;
       try {
         await api('/api/driver/action', { action, ...extra });
-        showToast('Done');
       } catch (e) {
         showToast(e.message, false);
       } finally {

@@ -2,64 +2,61 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="robots" content="noindex">
-  <title>Wallet and earnings | KP Logistics</title>
-    <link rel="icon" type="image/svg+xml" href="logo.svg">
-    <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <title>Earnings and help | KP Logistics</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@110,800&family=Figtree:wght@400;700&display=swap">
+  <link rel="stylesheet" href="driver-app.css">
 </head>
-<body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen pb-24">
-  <header class="bg-slate-900 text-white rounded-b-3xl px-5 pt-6 pb-8">
-    <div class="max-w-md mx-auto">
-      <p class="text-sm text-slate-300">Wallet balance</p>
-      <p id="balance" class="text-4xl font-black mt-1">R 0.00</p>
-      <div class="grid grid-cols-2 gap-3 mt-5">
-        <div class="bg-slate-800 rounded-2xl p-3"><p class="text-xs text-slate-300">Earned today</p><p id="today" class="text-lg font-black text-orange-400">R 0.00</p></div>
-        <div class="bg-slate-800 rounded-2xl p-3"><p class="text-xs text-slate-300">This week</p><p id="week" class="text-lg font-black text-orange-400">R 0.00</p></div>
+<body>
+  <p id="loadMsg" class="page mute" style="text-align:center">Loading…</p>
+
+  <main id="earnings" class="hidden">
+    <header class="head"><div>
+      <h1 class="k" style="font-size:16px">In your wallet</h1>
+      <p id="balance" class="num" style="font-size:44px">R 0.00</p>
+      <p id="nextPayout" style="margin-top:8px"></p>
+    </div></header>
+    <div class="page stack" style="padding-top:18px">
+      <div class="two">
+        <div class="card"><p class="mute">Today</p><p id="today" class="bold" style="font-size:21px">R 0.00</p></div>
+        <div class="card"><p class="mute">This week</p><p id="week" class="bold" style="font-size:21px">R 0.00</p></div>
       </div>
-      <p id="nextPayout" class="text-sm text-slate-200 mt-4"></p>
-      <p class="text-xs text-slate-400 mt-2">You keep 88% of the fare and all of your helper money.</p>
+      <p class="mute">You keep 88% of the fare and all of your helper money.</p>
+      <h2>Your trips</h2>
+      <div id="trips" class="stack"></div>
+      <h2>Paid to your bank</h2>
+      <div id="payouts" class="stack"></div>
     </div>
-  </header>
-
-  <main class="max-w-md mx-auto px-4 mt-5">
-    <p id="loadMsg" class="text-sm text-slate-500 text-center py-6">Loading…</p>
-
-    <section id="earnings" class="hidden space-y-3">
-      <h1 class="text-lg font-black">Your trips</h1>
-      <div id="trips" class="space-y-3"></div>
-      <h2 class="text-lg font-black pt-3">Paid to your bank</h2>
-      <div id="payouts" class="space-y-3"></div>
-    </section>
-
-    <section id="help" class="hidden space-y-4">
-      <h1 class="text-lg font-black">Report a problem</h1>
-      <form id="ticketForm" class="bg-white rounded-3xl p-5 border border-slate-200 space-y-4">
-        <label class="block text-sm font-bold">What is it about?
-          <select id="tCategory" class="mt-1 w-full p-3 text-base bg-slate-50 border border-slate-300 rounded-xl font-normal"></select>
-        </label>
-        <label class="block text-sm font-bold">Which trip?
-          <select id="tRef" class="mt-1 w-full p-3 text-base bg-slate-50 border border-slate-300 rounded-xl font-normal"></select>
-        </label>
-        <label class="block text-sm font-bold">What happened?
-          <textarea id="tMessage" rows="4" maxlength="1000" class="mt-1 w-full p-3 text-base bg-slate-50 border border-slate-300 rounded-xl font-normal"></textarea>
-        </label>
-        <p id="tMsg" role="status" class="text-sm font-semibold"></p>
-        <button id="tSend" class="w-full bg-orange-600 text-white font-black py-4 rounded-2xl disabled:opacity-50">Send</button>
-        <p class="text-xs text-slate-500">In danger or had an accident? Call 112 or 10111 first.</p>
-      </form>
-      <h2 class="text-lg font-black">Your tickets</h2>
-      <div id="tickets" class="space-y-3"></div>
-    </section>
   </main>
 
-  <nav class="fixed bottom-0 w-full bg-white border-t border-slate-200 py-2 flex justify-around items-center">
-    <a href="driver-portal.html" class="flex flex-col items-center p-2 text-slate-500"><i class="fa-solid fa-house text-lg"></i><span class="text-xs font-bold mt-1">Home</span></a>
-    <a href="#earnings" data-tab="earnings" class="flex flex-col items-center p-2 text-slate-500"><i class="fa-solid fa-wallet text-lg"></i><span class="text-xs font-bold mt-1">Earnings</span></a>
-    <a href="#help" data-tab="help" class="flex flex-col items-center p-2 text-slate-500"><i class="fa-solid fa-headset text-lg"></i><span class="text-xs font-bold mt-1">Help</span></a>
-  </nav>
+  <main id="help" class="page stack hidden">
+    <h1 style="font-size:26px">What do you need help with?</h1>
+    <div class="card dark stack">
+      <div><p class="bold" style="font-size:18px">In danger or had an accident?</p><p>Call for help first, then tell us.</p></div>
+      <div class="two"><a href="tel:112" class="btn" style="background:var(--or)">Call 112</a><a href="tel:10111" class="btn white">Police 10111</a></div>
+    </div>
+    <form id="ticketForm" class="card stack">
+      <h2>Report a problem</h2>
+      <label>What is it about?<select id="tCategory"></select></label>
+      <label>Which trip?<select id="tRef"></select></label>
+      <label>What happened?<textarea id="tMessage" rows="4" maxlength="1000"></textarea></label>
+      <p id="tMsg" role="status" class="bold"></p>
+      <button id="tSend" class="btn go">Send</button>
+    </form>
+    <h2>Your tickets</h2>
+    <div id="tickets" class="stack"></div>
+  </main>
+
+  <nav class="tabs" aria-label="Menu"><div>
+    <a href="driver-portal.html">Trips</a>
+    <a href="#earnings" data-tab="earnings">Earnings</a>
+    <a href="#help" data-tab="help">Help</a>
+    <a href="driver-portal.html#account">Account</a>
+  </div></nav>
 
   <script type="module">
     import { onDriver, apiGet, apiPost, logOut, TICKET_TYPES } from "./driver-session.js";
@@ -75,37 +72,36 @@
       const tab = location.hash === '#help' ? 'help' : 'earnings';
       for (const id of ['earnings', 'help']) $(id).classList.toggle('hidden', !ready || id !== tab);
       document.querySelectorAll('[data-tab]').forEach((a) => {
-        a.classList.toggle('text-orange-600', a.dataset.tab === tab);
-        a.classList.toggle('text-slate-500', a.dataset.tab !== tab);
+        if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
       });
     }
     addEventListener('hashchange', showTab);
 
-    const line = (label, value, cls = '') => `<div class="flex justify-between gap-3 ${cls}"><span>${label}</span><span class="whitespace-nowrap">${value}</span></div>`;
+    const line = (label, value, cls = '') => `<div class="row ${cls}"><span>${label}</span><span class="nowrap">${value}</span></div>`;
     function tripCard(t) {
       const e = t.earnings;
-      return `<article class="bg-white rounded-3xl p-5 border border-slate-200">
-        <div class="flex justify-between gap-3"><p class="text-sm text-slate-500">${esc(when(t.completedAt))}</p><p class="font-black whitespace-nowrap ${t.notOwed ? 'text-slate-400 line-through' : 'text-emerald-700'}">+ ${rand(e.driverCredit)}</p></div>
-        <p class="text-xs font-bold ${t.notOwed ? 'text-red-700' : 'text-slate-500'}">${t.notOwed ? 'Removed by KP: ' + esc(t.notOwed) : t.paid ? 'Paid to your bank' : 'In your wallet'}</p>
-        <p class="font-bold mt-1">${esc(t.pickup)}</p><p class="text-sm text-slate-600">to ${esc(t.dropoff)}</p>
-        <div class="text-sm text-slate-600 mt-3 pt-3 border-t border-slate-100 space-y-1">
-          ${line('Customer paid', rand(e.tripFare))}
-          ${e.helperRand ? line('Helper money in that, all yours', rand(e.helperRand)) : ''}
-          ${line('KP commission', '- ' + rand(e.commission))}
+      const state = t.notOwed ? 'Removed by KP: ' + esc(t.notOwed) : t.paid ? 'Paid to your bank' : 'In your wallet';
+      return `<details class="card trip">
+        <summary><span class="row" style="align-items:flex-start"><span>${esc(t.pickup)}<br>to ${esc(t.dropoff)}</span><span class="nowrap"${t.notOwed ? ' style="text-decoration:line-through"' : ''}>${rand(e.driverCredit)}</span></span>
+        <span class="mute sm" style="font-weight:400">${esc(when(t.completedAt))}. ${state}. <span class="more">See how we got to this</span></span></summary>
+        <div class="list">
+          ${line('Customer paid for the trip', rand(e.tripFare - (e.helperRand || 0)))}
+          ${line('KP keeps 12%', '- ' + rand(e.commission))}
+          ${e.helperRand ? line('Helper money, all of it', '+ ' + rand(e.helperRand)) : ''}
           ${e.extrasCard ? line('Waiting or return, paid by card', '+ ' + rand(e.extrasCard)) : ''}
-          ${line('Added to your wallet', rand(e.driverCredit), 'font-bold text-slate-900')}
+          ${line('Added to your wallet', rand(e.driverCredit), 'bold')}
           ${e.extrasCash ? line('Cash you collected yourself', rand(e.extrasCash)) : ''}
         </div>
-        <button data-ref="${esc(t.ref)}" class="mt-3 py-2 text-sm font-bold text-orange-700 underline">Something wrong with this trip?</button>
-      </article>`;
+        <button data-ref="${esc(t.ref)}" class="lnk">Something wrong with this trip?</button>
+      </details>`;
     }
     function ticketCard(t) {
       const type = (TICKET_TYPES.find(([k]) => k === t.category) || [])[1] || 'Other';
-      return `<article class="bg-white rounded-3xl p-5 border border-slate-200">
-        <div class="flex justify-between gap-3"><p class="font-bold">${esc(type)}</p><p class="text-sm font-bold whitespace-nowrap ${t.status === 'closed' ? 'text-emerald-700' : 'text-orange-700'}">${t.status === 'closed' ? 'Closed' : t.reply ? 'Answered' : 'Waiting for KP'}</p></div>
-        <p class="text-xs text-slate-500">${esc(t.id)}, ${esc(when(t.createdAt))}${t.ref ? `, trip ${esc(t.ref)}` : ''}</p>
-        <p class="text-sm mt-2 whitespace-pre-line break-words">${esc(t.message)}</p>
-        ${t.reply ? `<div class="mt-3 bg-orange-50 rounded-2xl p-3 text-sm"><p class="font-bold">KP Logistics replied</p><p class="whitespace-pre-line break-words">${esc(t.reply)}</p></div>` : ''}
+      return `<article class="card">
+        <div class="row"><p class="bold">${esc(type)}</p><p class="bold nowrap" style="color:${t.status === 'closed' ? 'var(--ok)' : 'var(--link)'}">${t.status === 'closed' ? 'Closed' : t.reply ? 'Answered' : 'Waiting for KP'}</p></div>
+        <p class="mute sm">${esc(t.id)}, ${esc(when(t.createdAt))}${t.ref ? `, trip ${esc(t.ref)}` : ''}</p>
+        <p style="margin-top:8px;white-space:pre-line">${esc(t.message)}</p>
+        ${t.reply ? `<div class="warn" style="margin-top:12px"><p class="bold">KP Logistics replied</p><p style="white-space:pre-line">${esc(t.reply)}</p></div>` : ''}
       </article>`;
     }
 
@@ -114,13 +110,13 @@
       $('balance').textContent = rand(e.walletBalance);
       $('today').textContent = rand(e.today);
       $('week').textContent = rand(e.week);
-      const friday = new Date(`${e.nextPayout.friday}T12:00:00`).toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' });
-      $('nextPayout').innerHTML = `Next payout: <b>${rand(e.nextPayout.amount)}</b> on ${friday}, for trips finished by Wednesday night.`;
-      $('payouts').innerHTML = e.payouts.map((p) => `<div class="bg-white rounded-3xl p-5 border border-slate-200 flex justify-between gap-3">
-        <div><p class="font-bold">${esc(when(p.paidAt))}</p><p class="text-xs text-slate-500">${p.trips} trip${p.trips === 1 ? '' : 's'}, account ending ${esc(p.bankLast4)}, ${esc(p.id)}</p></div>
-        <p class="font-black whitespace-nowrap">${rand(p.amount)}</p></div>`).join('') || '<p class="text-sm text-slate-600">No payouts yet.</p>';
-      $('trips').innerHTML = e.trips.map(tripCard).join('') || '<p class="bg-white rounded-3xl p-5 border border-slate-200 text-sm text-slate-600">No finished trips yet. Each trip you complete shows here, with what you earned.</p>';
-      $('tickets').innerHTML = t.tickets.map(ticketCard).join('') || '<p class="text-sm text-slate-600">You have not reported anything.</p>';
+      const friday = new Date(`${e.nextPayout.friday}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
+      $('nextPayout').innerHTML = `<b>${rand(e.nextPayout.amount)}</b> goes to your bank on ${friday}, for trips finished by Wednesday night.`;
+      $('payouts').innerHTML = e.payouts.map((p) => `<div class="card row">
+        <div><p class="bold">${esc(when(p.paidAt))}</p><p class="mute sm">${p.trips} trip${p.trips === 1 ? '' : 's'}, account ending ${esc(p.bankLast4)}, ${esc(p.id)}</p></div>
+        <p class="bold nowrap">${rand(p.amount)}</p></div>`).join('') || '<p class="mute">No payouts yet.</p>';
+      $('trips').innerHTML = e.trips.map(tripCard).join('') || '<p class="card">No finished trips yet. Each trip you complete shows here, with what you earned.</p>';
+      $('tickets').innerHTML = t.tickets.map(ticketCard).join('') || '<p class="mute">You have not reported anything.</p>';
       const chosen = $('tRef').value;
       const active = e.activeTrip ? [[e.activeTrip, 'My current trip']] : [];
       $('tRef').innerHTML = [['', 'Not about a trip'], ...active, ...e.trips.map((x) => [x.ref, `${when(x.completedAt)}, ${x.dropoff || x.ref}`])]
@@ -142,7 +138,7 @@
 
     $('ticketForm').addEventListener('submit', async (ev) => {
       ev.preventDefault();
-      const say = (msg, bad) => { $('tMsg').textContent = msg; $('tMsg').className = `text-sm font-semibold ${bad ? 'text-red-700' : 'text-emerald-700'}`; };
+      const say = (msg, bad) => { $('tMsg').textContent = msg; $('tMsg').style.color = bad ? 'var(--bad)' : 'var(--ok)'; };
       $('tSend').disabled = true;
       say('');
       try {
