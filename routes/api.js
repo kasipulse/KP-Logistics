@@ -357,15 +357,19 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     res.json({ driver: driverView(snap.data()), activeTrip: await findActiveTrip(driverId), offer: await openOffer(snap.data()) });
   }));
 
+  // What the driver gets from the fare, helper money included
+  const driverShare = (b) => splitFare(Number(String(b.estimatedFare || '').replace(/[^0-9.]/g, '')) || 0, b.helperRand).tripNet;
+
   // What a driver needs to decide. The customer's phone number comes after accepting.
   async function openOffer(d) {
     if (!offers.isLive(d.offer)) return null;
     const b = (await bookings.doc(d.offer.ref).get()).data();
     if (b?.status !== 'Paid') return null;
-    const { tripNet } = splitFare(Number(String(b.estimatedFare || '').replace(/[^0-9.]/g, '')) || 0, b.helperRand);
     return {
       ref: d.offer.ref, pickup: b.pickup || '', dropoff: b.dropoff || '', distance: b.estimatedDistanceKm || null,
-      helpers: b.assistantCount || b.assistantsRequested || 0, earn: tripNet,
+      helpers: b.assistantCount || b.assistantsRequested || 0, earn: driverShare(b),
+      helperRand: b.helperRand || 0, weight: b.weightCategory || null,
+      pickupLat: b.pickupLat, pickupLng: b.pickupLng, dropoffLat: b.dropoffLat, dropoffLng: b.dropoffLng,
       seconds: Math.max(1, Math.round((d.offer.until.toMillis() - Date.now()) / 1000)),
     };
   }
@@ -701,7 +705,7 @@ module.exports = function registerApi(app, { admin, db, authDriver, isValidRef, 
     if (!bookingRef) return;
     const snap = await bookingRef.get();
     if (!snap.exists) throw fail(404, 'Booking not found');
-    res.json({ trip: tripView(snap.data()) });
+    res.json({ trip: { ...tripView(snap.data()), earn: driverShare(snap.data()), helperRand: snap.data().helperRand || 0 } });
   }));
 
   // ── Customer booking and tracking ──────────────────────────
