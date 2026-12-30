@@ -27,7 +27,7 @@
         <p>Open the link from your trip SMS exactly as it was sent, or log in to the <a href="driver-portal.html">driver app</a> and open the trip from there.</p>
       </div>
 
-      <div id="placeBox" class="hidden"><h2 id="placeText"></h2><p id="placeSub" class="mute"></p></div>
+      <div id="placeRow" class="row"><div id="placeBox" class="hidden"><h2 id="placeText"></h2><p id="placeSub" class="mute"></p></div><button id="moreBtn" type="button" class="btn">More</button></div>
       <p id="helpersTitle" class="warn bold hidden"></p>
 
       <!-- Waiting timer -->
@@ -176,17 +176,20 @@
     // =====================================================
     // MAP
     // =====================================================
+    const canGuide = inApp && parseFloat(navigator.userAgent.match(/KPDriver\/([\d.]+)/)?.[1]) >= 0.4;
+    let guide = null, guided = false; // showing now, and used on this trip
     let map = null, drawn = '', way = null, wayFrom = null, wayAt = 0;
     openMap($('map'), () => ({ top: $('stepCard').getBoundingClientRect().bottom, bottom: innerHeight - $('sheet').getBoundingClientRect().top }))
       .then((m) => { map = m; updateMap(); });
     // Keep the route in sight when the card below grows or shrinks
     let sheetHeight = 0;
-    new ResizeObserver(() => { const h = $('sheet').offsetHeight; if (Math.abs(h - sheetHeight) > 24) { sheetHeight = h; map?.fit(); } }).observe($('sheet'));
+    new ResizeObserver(() => { const h = $('sheet').offsetHeight; if (Math.abs(h - sheetHeight) > 24) { sheetHeight = h; if (guide) sizeGuide(); else map?.fit(); } }).observe($('sheet'));
 
     async function updateMap() {
       const b = current;
       const step = STEPS[b.status];
       if (!step) return;
+      if (guide) return; // Google shows the way now
       const pickup = point(b.pickupLat, b.pickupLng), dropoff = point(b.dropoffLat, b.dropoffLng);
       const goal = step[2] === 'pickup' ? pickup : step[2] === 'dropoff' ? dropoff : null;
       // Before the drive, show the whole trip. The driver's own position comes once sharing is on.
@@ -213,7 +216,7 @@
       show('placeBox', goal);
       if (!goal) return;
       setText('placeText', (goal === 'pickup' ? current.pickup : current.dropoff) || '');
-      const left = way && DRIVING.includes(current.status) && current.status !== 'Assigned' ? `. ${kmText(way.km)}, about ${way.min} min` : '';
+      const left = guide ? guide.left : way && DRIVING.includes(current.status) && current.status !== 'Assigned' ? `. ${kmText(way.km)}, about ${way.min} min` : '';
       setText('placeSub', (goal === 'pickup' ? 'Pickup' : 'Drop-off') + left);
     }
 
@@ -346,7 +349,59 @@
       $('navBtn').href = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest) + '&travelmode=driving';
     }
     // Opening the directions means the driver is on the way
-    $('navBtn').addEventListener('click', () => { if (current.status === 'Assigned' && canAct()) doAction('enroute'); });
+    $('navBtn').addEventListener('click', (e) => {
+      if (current.status === 'Assigned' && canAct()) doAction('enroute');
+      if (canGuide && goal()) { e.preventDefault(); startGuide(); }
+    });
+
+    // =====================================================
+    // DIRECTIONS INSIDE THE ANDROID APP (from version 0.4)
+    // They fill the top of the screen, and this page shrinks to the card below them.
+    // =====================================================
+    const goal = () => {
+      const b = current, place = STEPS[b.status]?.[2];
+      return place === 'pickup' ? point(b.pickupLat, b.pickupLng) : place === 'dropoff' ? point(b.dropoffLat, b.dropoffLng) : null;
+    };
+    async function startGuide() {
+      setText('navBtn', 'Opening…');
+      const { key } = await api('/api/driver/directions-key', {}).catch(() => ({}));
+      const to = goal();
+      if (!to || !DRIVING.includes(current.status)) return setText('navBtn', 'Navigate');
+      if (!key) return openMaps();
+      tellApp('navigate', { key, lat: to[0], lng: to[1], name: STEPS[current.status][2] === 'pickup' ? 'Pickup' : 'Drop-off' });
+    }
+    function openMaps() {
+      setText('navBtn', 'Navigate');
+      location.href = $('navBtn').href; // the app opens this in Google Maps
+    }
+    function sizeGuide() { if (guide) tellApp('navSize', { height: Math.ceil($('sheet').offsetHeight) }); }
+    function endGuide() {
+      guide = null;
+      document.body.classList.remove('guiding', 'more');
+      setText('moreBtn', 'More');
+      setText('navBtn', 'Navigate');
+      drawn = '';
+      if (current.status) { showPlace(); updateMap(); }
+    }
+    fromApp('nav', (m) => {
+      if (m.state === 'on') {
+        const isNew = !guide;
+        guided = true;
+        guide = { left: m.metres >= 0 ? `. ${kmText(m.metres / 1000)}, about ${Math.max(1, Math.round(m.seconds / 60))} min` : guide?.left || '' };
+        document.body.classList.add('guiding');
+        showPlace();
+        if (isNew) sizeGuide();
+      } else {
+        if (guide) endGuide();
+        if (m.state === 'failed') { guided = false; openMaps(); }
+      }
+    });
+    document.body.style.setProperty('--tall', `${Math.round(screen.height * 0.6)}px`);
+    $('moreBtn').addEventListener('click', () => {
+      const more = document.body.classList.toggle('more');
+      setText('moreBtn', more ? 'Less' : 'More');
+      sizeGuide();
+    });
 
     // PROOF OF DELIVERY PHOTO
     function loadImg(file) {
@@ -394,8 +449,10 @@
     // RENDER
     // =====================================================
     function render(b) {
+      const was = current.status;
       current = b;
       const status = b.status || 'Pending Payment';
+      if (guide && !DRIVING.includes(status)) { tellApp('navStop'); endGuide(); }
       const [small, title, , action, label] = STEPS[status] || [status, 'Your trip', null];
       const helpers = helperTotal(b);
 
@@ -478,6 +535,8 @@
       const active = LIVE.includes(status);
       if (active) {
         updateNavButton(b);
+        // Used the directions to the pickup? Then go straight on to the drop-off.
+        if (guided && !guide && was === 'Arrived' && status === 'In Transit') startGuide();
         // Start once the driver is on the way; the server refuses locations before that
         if (!sharing && canAct() && !permissionAsked && status !== 'Assigned') {
           permissionAsked = true;

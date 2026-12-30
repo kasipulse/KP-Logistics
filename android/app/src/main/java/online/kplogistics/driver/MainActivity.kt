@@ -49,6 +49,7 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private lateinit var offline: View
+    private lateinit var directions: Directions
     private var page: JavaScriptReplyProxy? = null
     private var pageFailed = false
     private var webGone = false
@@ -75,6 +76,7 @@ class MainActivity : ComponentActivity() {
         setContentView(R.layout.main)
         web = findViewById(R.id.web)
         offline = findViewById(R.id.offline)
+        directions = Directions(this, findViewById(R.id.directions), web, ::send)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { view, insets ->
             val space = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
             view.setPadding(space.left, space.top, space.right, space.bottom)
@@ -85,7 +87,7 @@ class MainActivity : ComponentActivity() {
             if (webGone) recreate() else web.reload()
         }
         onBackPressedDispatcher.addCallback(this) {
-            if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
+            if (directions.showing) directions.stop() else if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
         }
         TripService.onState = ::sendSharing
         val before = savedInstanceState?.getString(LAST_URL)
@@ -107,8 +109,19 @@ class MainActivity : ComponentActivity() {
         return if (ref != null && Site.isRef(ref)) Site.trip(ref) else Site.PORTAL
     }
 
+    override fun onStart() {
+        super.onStart()
+        directions.onStart()
+    }
+
+    override fun onStop() {
+        directions.onStop()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
+        directions.onResume()
         resumed = true
         open = this
         Alerts.stopRinging(this)
@@ -127,6 +140,7 @@ class MainActivity : ComponentActivity() {
             if (left > 3) Alerts.ringForOffer(this, pickup, dropoff, left)
         }
         stopSound()
+        directions.onPause()
         super.onPause()
     }
 
@@ -137,6 +151,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         TripService.onState = null
+        directions.onDestroy()
         if (!webGone) web.destroy()
         super.onDestroy()
     }
@@ -172,6 +187,7 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            directions.stop() // the new page does not know about them
             page = null
             pageFailed = false
         }
@@ -180,6 +196,7 @@ class MainActivity : ComponentActivity() {
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             lastUrl = view.url?.takeIf { Site.isOurs(Uri.parse(it)) } ?: Site.PORTAL
             webGone = true
+            directions.stop()
             page = null
             (view.parent as? ViewGroup)?.removeView(view)
             view.destroy()
@@ -284,11 +301,22 @@ class MainActivity : ComponentActivity() {
                 }
             }
             "stopTrip" -> TripService.stop(this)
+            "navigate" -> {
+                val key = message.optString("key")
+                val lat = message.optDouble("lat")
+                val lng = message.optDouble("lng")
+                if (key.isNotEmpty() && lat in -90.0..90.0 && lng in -180.0..180.0) withPermissions(LOCATION) {
+                    directions.start(key, lat, lng, message.optString("name"))
+                }
+            }
+            "navSize" -> directions.resize(message.optInt("height"))
+            "navStop" -> directions.stop()
             "ring" -> startSound(message.optString("pickup"), message.optString("dropoff"), message.optLong("seconds", 60).coerceIn(1, 600))
             "quiet" -> stopSound()
             "bar" -> colourBars(message.optBoolean("orange"))
             "logout" -> {
                 TripService.stop(this)
+                directions.stop()
                 if (App.canRing) FirebaseMessaging.getInstance().deleteToken()
             }
         }
