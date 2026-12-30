@@ -14,12 +14,18 @@
 </head>
 <body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen pb-20">
 
-  <!-- LOGIN MODAL -->
-  <div id="loginModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-md z-[100] flex items-center justify-center p-4 hidden transition-opacity duration-300">
-    <div class="bg-white rounded-3xl p-6 w-full max-w-sm space-y-5 shadow-[0_20px_50px_rgba(0,0,0,0.2)] border border-slate-200">
+  <!-- Logo while we check if the driver is logged in -->
+  <div id="splash" class="fixed inset-0 z-[110] flex flex-col items-center justify-center p-6 text-center" style="background:#ff7a1a;color:#131a28">
+    <img src="logo.svg" alt="KP Logistics" width="200" height="200">
+    <p id="splashText" class="text-base font-bold" role="status"></p>
+  </div>
+
+  <!-- LOGIN -->
+  <div id="loginModal" class="fixed inset-0 z-[100] flex flex-col items-center p-4 hidden overflow-y-auto" style="background:#ff7a1a">
+    <img src="logo.svg" alt="KP Logistics" width="176" height="176" class="mt-auto shrink-0">
+    <div class="bg-white rounded-3xl p-6 w-full max-w-sm space-y-5 mb-auto shrink-0">
       
       <div class="text-center">
-        <img src="logo.svg" alt="" width="56" height="56" class="w-14 h-14 rounded-2xl mx-auto mb-4">
         <h2 class="text-2xl font-black text-slate-900 tracking-tight">Welcome Back</h2>
         <p class="text-sm text-slate-500 mt-1 font-medium">Log in to your driver portal</p>
       </div>
@@ -458,8 +464,12 @@
     fromApp('offer', () => refresh());
 
     // --- 2. APP STARTUP ---
+    const slow = setTimeout(() => { byId('splashText').textContent = 'Still loading. Check your connection.'; }, 10000);
     onDriver((user) => {
       clearInterval(refreshTimer);
+      clearTimeout(slow);
+      byId('splash').classList.add('hidden');
+      tellApp('bar', { orange: !user });
       if (!user) { sentToken = null; byId('appCard').classList.add('hidden'); showLogin(); return; }
       // Opened from a trip link: go back to that trip
       const back = sessionStorage.getItem('kp_after_login');

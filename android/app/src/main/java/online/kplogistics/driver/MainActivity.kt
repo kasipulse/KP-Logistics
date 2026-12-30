@@ -35,6 +35,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
@@ -185,6 +186,7 @@ class MainActivity : ComponentActivity() {
             val now = SystemClock.elapsedRealtime()
             val again = lastGone != 0L && now - lastGone < 30_000
             lastGone = now
+            hideSplash()
             if (again || !resumed) offline.visibility = View.VISIBLE // comes back on "Try again", or when the app opens
             else recreate()
             return true
@@ -194,9 +196,16 @@ class MainActivity : ComponentActivity() {
             if (request.isForMainFrame) pageFailed = true
         }
 
+        override fun onPageCommitVisible(view: WebView, url: String?) = hideSplash()
+
         override fun onPageFinished(view: WebView, url: String?) {
+            hideSplash()
             offline.visibility = if (pageFailed) View.VISIBLE else View.GONE
         }
+    }
+
+    private fun hideSplash() {
+        findViewById<View>(R.id.splash).visibility = View.GONE
     }
 
     /** Google Maps, WhatsApp, phone calls and other websites open in their own app. */
@@ -277,10 +286,20 @@ class MainActivity : ComponentActivity() {
             "stopTrip" -> TripService.stop(this)
             "ring" -> startSound(message.optString("pickup"), message.optString("dropoff"), message.optLong("seconds", 60).coerceIn(1, 600))
             "quiet" -> stopSound()
+            "bar" -> colourBars(message.optBoolean("orange"))
             "logout" -> {
                 TripService.stop(this)
                 if (App.canRing) FirebaseMessaging.getInstance().deleteToken()
             }
+        }
+    }
+
+    /** The strips behind the clock and the buttons follow the page: orange on the login screen, dark after that. */
+    private fun colourBars(orange: Boolean) {
+        findViewById<View>(R.id.root).setBackgroundColor(ContextCompat.getColor(this, if (orange) R.color.orange else R.color.ink))
+        WindowCompat.getInsetsController(window, web).apply {
+            isAppearanceLightStatusBars = orange
+            isAppearanceLightNavigationBars = orange
         }
     }
 

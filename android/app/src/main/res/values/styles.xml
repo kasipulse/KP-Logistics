@@ -4,7 +4,7 @@
     <style name="Theme.KP" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorPrimary">@color/orange</item>
         <item name="android:colorAccent">@color/orange</item>
-        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:windowBackground">@drawable/splash</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>
